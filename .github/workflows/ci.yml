@@ -1,0 +1,100 @@
+name: CI
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The ten packages this project adds to DeepSeek Harness. Upstream's own
+  # workflows live in deepseek-harness/.github and do not run from a subdirectory.
+  packages:
+    name: harness packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run: {working-directory: deepseek-harness}
+    env:
+      DSH_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: {package_json_file: deepseek-harness/package.json}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: deepseek-harness/pnpm-lock.yaml
+      - name: Media tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils ffmpeg
+      - name: Install dependencies
+        run: CI=true pnpm install --frozen-lockfile
+      - name: Native addon
+        run: pnpm run build:native-system
+      - name: Browser for co-canvas
+        run: pnpm --filter @deepseek-ai/dsh-experimental-co-canvas exec playwright-core install --with-deps chromium
+      - name: Unit tests
+        run: >-
+          pnpm exec vitest run
+          packages/multimodal
+          packages/memory/memory
+          packages/experimental/co-canvas
+          packages/experimental/agent-bridge
+          packages/experimental/tool-read-video
+          packages/experimental/tool-read-audio
+
+  memory:
+    name: memory prototype
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: pip install pytest
+      - run: python -m pytest -q
+        working-directory: memory
+      - run: node --test memory/plugin/relay-memory.test.mjs
+
+  eval:
+    name: benchmark harnesses
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      # The benchmarks themselves call the DeepSeek API; this only checks that the
+      # task pages are served and scored, and that the runners parse.
+      - run: node --test eval/cocanvas/server.test.mjs
+      - run: python -m py_compile eval/cocanvas_eval.py eval/video_eval.py
+
+  relay:
+    name: relay
+    runs-on: ubuntu-latest
+    defaults:
+      run: {working-directory: relay}
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip, cache-dependency-path: relay/requirements*.txt}
+      - run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check gateway worker tests
+      - name: Unit tests (fakeredis)
+        run: pytest -q
+      - name: Integration tests (real Redis)
+        env: {RELAY_USE_FAKE_REDIS: 'false', RELAY_REDIS_URL: 'redis://localhost:6379/0'}
+        run: pytest -q tests/test_ratelimit.py tests/test_queue.py
+      - name: Migration round-trip
+        working-directory: relay/gateway
+        env: {RELAY_DATABASE_URL: 'sqlite+aiosqlite:///ci.db'}
+        run: alembic upgrade head && alembic downgrade base

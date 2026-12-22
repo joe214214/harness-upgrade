@@ -2,7 +2,7 @@
 
 An OpenAI-compatible API in front of a single consumer GPU (RTX 5070, 8 GB), with the parts that make it survive real traffic: API keys with per-key rate limits, an at-least-once job queue with crash recovery, dynamic batching on the worker, streaming responses, Prometheus metrics, a Next.js console and an Expo mobile dashboard with alerts.
 
-Built as a portfolio project. Every design decision — and every bug hit along the way — is written up in [PROGRESS.md](PROGRESS.md).
+Every design decision, and every bug hit along the way, is written up in [PROGRESS.md](PROGRESS.md).
 
 ![Overview](docs/screenshots/overview.png)
 
@@ -57,7 +57,7 @@ Local dev without Docker:
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q                                  # 42 tests, fakeredis + SQLite, ~7 s
+pytest -q                                  # 56 tests, fakeredis + SQLite, ~16 s
 cd gateway && alembic upgrade head && uvicorn relay_gateway.main:app --reload
 python -m relay_worker.main                # in another shell, PYTHONPATH=gateway:worker
 cd web && npm i && npm run dev             # console on :3000
@@ -116,14 +116,6 @@ PROGRESS.md              build log: what was built, why, what broke, how it was 
 ## Stack
 
 Python 3.12 · FastAPI · SQLAlchemy 2 (async) · Alembic · Redis 7 (Streams, pub/sub, Lua) · Postgres 16 / SQLite · vLLM · faster-whisper · Prometheus · Grafana · OpenTelemetry (optional) · Next.js 15 · React 19 · Recharts · Expo 52 · Docker Compose · GitHub Actions · pytest · ruff
-
-## Resume lines
-
-> Built **Relay**, a self-hosted OpenAI-compatible inference gateway (FastAPI, Redis Streams, Postgres) serving Qwen2.5 and Whisper on a single 8 GB RTX 5070 — per-key Lua token-bucket rate limiting, at-least-once job queue with XAUTOCLAIM crash recovery, dynamic batching, SSE streaming, idempotency keys and backpressure; 33 req/s at p99 1.3 s in load tests.
-
-> Built an agent **harness** on top of it: Claude Code-compatible hook system (PreToolUse/PostToolUse/PreCompact… with deny/modify/inject), three-tier memory (instruction files, a size-capped fact store the agent curates, FTS-indexed episodic recall), a post-turn reflect pass, fact-preserving compaction, parallel tool execution, sub-agents and an MCP client — all deterministically tested via a scripted model.
-
-> Instrumented it end to end (Prometheus histograms for queue wait / TTFT / inference, structured logs keyed by request id, Grafana dashboard + alert rules) and shipped a Next.js console and an Expo mobile dashboard with threshold alerts.
 
 ## License
 
