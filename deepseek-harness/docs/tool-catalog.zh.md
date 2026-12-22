@@ -1989,7 +1989,7 @@ glob 和 grep 是无条件可用的发现工具，通过 ctx.subprocess spawn �
     },
     "fact": {
       "type": "string",
-      "description": "One self-contained line."
+      "description": "One self-contained line with the lasting fact only, without instructions for the current turn or task."
     }
   },
   "required": [

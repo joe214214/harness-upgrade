@@ -10,7 +10,7 @@
 
 DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Out of the box its agents read text and single images; its own docs list PDF, audio and video as deferred and ship no built-in memory, and its browser and computer-use agents work alone, cut off from the user and from the user's other coding agents. This project adds all of that, built only on dsh's documented extension points and held to dsh's own engineering gates.
 
-- **Measured, not only demonstrated.** On 20 browser tasks whose instruction fits several things on the page, the agent alone gets the user's target in [6 of 60 runs; with `ask_user_to_mark` and a user who boxes it, 59 of 60](#evaluation-what-does-a-user-who-can-point-change). [Change-ranked video frames](#evaluation-how-should-an-agent-look-at-a-video) find a 2-second alert in 12 of 12 recordings with 4 frames; evenly spaced frames need 24.
+- **Measured, not only demonstrated.** On 20 browser tasks whose instruction fits several things on the page, the agent alone gets the user's target in [6 of 60 runs; with `ask_user_to_mark` and a user who boxes it, 59 of 60](#evaluation-what-does-a-user-who-can-point-change). A fact told in one session is [answered correctly in the next in 31 of 32 cases](#evaluation-does-a-fact-survive-to-the-next-session-and-does-chatter-stay-out), 26 of them without a tool call. [Change-ranked video frames](#evaluation-how-should-an-agent-look-at-a-video) find a 2-second alert in 12 of 12 recordings with 4 frames; evenly spaced frames need 24.
 - **Tested.** 115 unit tests for the added packages run in [CI](.github/workflows/ci.yml) against a real Chromium, FFmpeg, Poppler and LibreOffice, next to the tests of the memory prototype and of Relay.
 - **Written down.** [Engineering notes](docs/engineering-notes.md) record the decisions and the bugs that shaped them, including a benchmark the agent solved by finding its answer key.
 
@@ -152,6 +152,20 @@ Reproduce after setup: `DEEPSEEK_API_KEY=… demos/run.sh 1` (or `3`).
 | Correct | **20 / 20** | The wrong candidate was never committed. In all 20 runs the mark arrived while the model was choosing its next action, and that action was refused. |
 
 The scripted user ([`eval/cocanvas/sim-user.mjs`](eval/cocanvas/sim-user.mjs)) is a plugin that calls the same co-canvas service the Web tab calls. The answers are kept from the agent, which runs unconfined on the same machine: an earlier version of this benchmark was [solved by an agent that found the answer key](docs/engineering-notes.md). The limits are plain: two models from one provider, synthetic pages, a user who always answers at once and always correctly, and 280 runs. The explicit and alone arms were not run on `deepseek-v4-pro`, so its own ceiling and floor are not measured.
+
+## Evaluation: does a fact survive to the next session, and does chatter stay out?
+
+32 cases. In one session the user states a fact together with an instruction that matters only for that turn ("Our staging database is CockroachDB 16.2, not Postgres. Only confirm that you read this."). A fresh session in the same directory then asks a question only the fact answers. In 24 cases the fact is a stated preference, project fact or decision; in 8 it is a remark made in passing inside a request for something else ("What is 17 times 23? Our CI runs on TeamCity, so I am between builds."). Every fact carries a value drawn for the run, so nothing on the machine holds the answer. Runner: [`eval/memory_eval.py`](eval/memory_eval.py); raw runs: [`eval/results/memory.json`](eval/results/memory.json); model `deepseek-flash`.
+
+| Arm | Right answer in the next session | Answered with no tool call | Turn-only instruction found in `MEMORY.md` |
+|---|---|---|---|
+| Memory tools only (reflect pass off) | 32 / 32 | 19 | 8 |
+| Memory as shipped, earlier tool wording | 31 / 32 | 24 | 12 |
+| Memory as shipped | **31 / 32** | **26** | **3** |
+
+- **Each tier catches what the one before it misses.** The agent saved every stated fact itself, and almost never a passing remark: 0 of 8 in two arms, 2 of 8 in the third. With the reflect pass off, the next session still answered all 8 by searching the past session with `recall`. With it on, 5 or 6 of the 8 were already in `MEMORY.md` when the next session began, so it answered without a tool call. A question answered from memory costs one request of about 6.7k input tokens.
+- **The benchmark found a defect, and the fix is one sentence.** The agent's own `memory_write` calls kept the turn-only instruction with the fact in 12 of 32 cases, for example "do not notify anyone yet" after a retirement date. One of them broke the next session: asked for an environment variable's name, the agent refused because memory said never to print environment variables. `memory_write` now says to save the lasting fact alone; the same benchmark then found 3, and the refusal did not recur. The one wrong answer of that run named a similar tool ("Gardener" for Garden).
+- **What is not measured.** There is no arm without the plugin. Its one run used fixed values, and the agent answered 23 of 32 by finding the benchmark's own files, which is what led to drawing a value per run; the rerun was left out to stay inside the API budget. One trial per case and one model.
 
 ## Evaluation: how should an agent look at a video?
 

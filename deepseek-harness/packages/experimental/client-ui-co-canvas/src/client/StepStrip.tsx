@@ -30,15 +30,15 @@ export function StepStrip({ steps, selected, select, t }: {
   if (steps.length === 0) return null
   return <div className={css.steps}>
     <div className={css.cardTitle}>{t('steps.title')}</div>
-    <div ref={row} className={css.steps} role="listbox" aria-label={t('steps.title')}>
-      {steps.map(s => <button key={s.id} type="button" role="option" aria-selected={s.id === selected} className={css.step}
+    <div ref={row} className={css.steps} role="radiogroup" aria-label={t('steps.title')}>
+      {steps.map(s => <button key={s.id} type="button" role="radio" aria-checked={s.id === selected} className={css.step}
         title={`${s.tool} ${s.action}${s.window === '' ? '' : ` · ${s.window}`}${s.irreversible ? ` · ${t('steps.irreversible')}` : ''}`}
         onClick={() => { select(s.id === selected ? null : s.id) }}>
         {s.irreversible && <span className={css.danger} aria-label={t('steps.irreversible')} />}
         <span className={css.stepIndex}>{s.index}</span>
         <span className={css.stepTool}>{isAction(s.tool) ? t(`act.${s.tool}`) : s.tool}</span>
       </button>)}
-      <button type="button" role="option" aria-selected={selected === null} className={css.step} onClick={() => { select(null) }}>
+      <button type="button" role="radio" aria-checked={selected === null} className={css.step} onClick={() => { select(null) }}>
         {t('steps.live')}
       </button>
     </div>

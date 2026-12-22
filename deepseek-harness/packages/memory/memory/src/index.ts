@@ -81,7 +81,7 @@ export const PROJECT_SECTIONS: ReadonlySet<string> = new Set(['project', 'decisi
 
 const GUIDE = `You have a long-term memory that persists across sessions.
 - Facts in <memory> were saved in earlier sessions; rely on them.
-- When the user states a durable preference, convention or decision, save it with memory_write.
+- When the user states a durable preference, convention or decision, save it with memory_write. Save the lasting fact alone: leave out whatever applies only to the current turn or task, such as "not now" or "for this reply only".
 - If memory_write reports memory is full, consolidate with memory_rewrite, then retry.
 - When the user refers to earlier work, recordings or documents that are not in <memory>, search past sessions with recall.`
 
@@ -169,7 +169,7 @@ export function apply(ctx: Context, config: Config): void {
       + 'Fails when memory is full; then consolidate with memory_rewrite first.',
     parameters: {
       section: { type: 'string', required: true, enum: [...SECTIONS] },
-      fact: { type: 'string', required: true, description: 'One self-contained line.' },
+      fact: { type: 'string', required: true, description: 'One self-contained line with the lasting fact only, without instructions for the current turn or task.' },
     },
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
     execute: (args, exec) => settle(() => {

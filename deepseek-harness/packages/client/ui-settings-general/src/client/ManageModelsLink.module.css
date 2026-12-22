@@ -17,7 +17,12 @@
   cursor: pointer;
 }
 
-.link:hover,
 .link:focus-visible {
   color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .link:hover {
+    color: var(--dsw-alias-label-primary);
+  }
 }

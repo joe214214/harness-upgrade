@@ -1983,7 +1983,7 @@ Save one durable fact to long-term memory: a user preference, project convention
     },
     "fact": {
       "type": "string",
-      "description": "One self-contained line."
+      "description": "One self-contained line with the lasting fact only, without instructions for the current turn or task."
     }
   },
   "required": [
