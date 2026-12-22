@@ -9,6 +9,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'co-canvas/no-agent': Record<string, never>
     /** A recorded step is no longer kept. */
     'co-canvas/no-step': { readonly step: string }
+    /** The agent's plan has no step at that position. */
+    'co-canvas/no-plan-step': { readonly index: number }
     /** No configured model provider offers the model chosen for side questions. */
     'co-canvas/no-model': { readonly model: string }
     /** The desktop surface is disabled in this composition. */
@@ -119,6 +121,55 @@ export interface CanvasState {
   /** The top-level agent's turn is running. */
   readonly busy: boolean
   readonly viewport: { readonly width: number; readonly height: number }
+  /** An action of the agent that waits for the user's decision; null when none does. */
+  readonly confirmation: CanvasConfirmation | null
+  /** The plan the agent shared for its current task, with the user's changes; null before it shares one. */
+  readonly plan: CanvasPlan | null
+  /** Desktop applications the user allowed the agent to operate. */
+  readonly apps: readonly string[]
+  /** What the tab's title shows without the tab being open. */
+  readonly attention: CanvasAttention
+}
+
+/**
+ * One state for a glance: `needs-you` while a question or a confirmation waits, `failed` when the
+ * browser could not start, `paused` while the user holds control, `working` during the agent's turn.
+ */
+export type CanvasAttention = 'idle' | 'working' | 'paused' | 'needs-you' | 'failed'
+
+/** An action held until the user decides. */
+export interface CanvasConfirmation {
+  readonly id: string
+  /** `irreversible`: the action may not be undoable. `app`: the agent wants to operate an application it was not yet allowed. */
+  readonly kind: 'irreversible' | 'app'
+  readonly surface: CanvasSurface
+  /** Tool name without its provider prefix. */
+  readonly tool: string
+  /** The call's arguments in one line. */
+  readonly action: string
+  /** Where the action lands, in the live view's coordinates; absent when the target could not be located. */
+  readonly rect?: CanvasRect
+  /** Application the action would operate; present for `app`. */
+  readonly app?: string
+}
+
+/** The user's answer to a {@link CanvasConfirmation}; `always` also remembers an application. */
+export type CanvasDecision = 'allow' | 'always' | 'deny'
+
+/** The agent's plan as the user sees it. */
+export interface CanvasPlan {
+  readonly steps: readonly CanvasPlanStep[]
+  /** 1-based step the agent says it is on; absent before it starts. */
+  readonly current?: number
+}
+
+/** One planned step. */
+export interface CanvasPlanStep {
+  readonly text: string
+  /** The user struck the step out; the agent is told to skip it. */
+  readonly removed: boolean
+  /** What the user wrote on the step. */
+  readonly note?: string
 }
 
 /** One JPEG frame of the active page or of the primary display. */

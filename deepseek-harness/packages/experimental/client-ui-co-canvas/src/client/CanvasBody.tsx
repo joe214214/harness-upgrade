@@ -10,6 +10,7 @@ import type { CanvasInjected } from './face.ts'
 import { Answers } from './Answers.tsx'
 import { BriefCard } from './Brief.tsx'
 import { StepStrip } from './StepStrip.tsx'
+import { AppsRow, ConfirmBanner, PlanCard } from './Oversight.tsx'
 import type {} from './locales.ts'
 import css from './CanvasBody.module.css'
 
@@ -54,7 +55,7 @@ const shapeOf = (shape: MarkShape, start: Point, end: Point): MarkShape => (Math
  */
 export function CanvasBody({
   t, useCanvas, useFrame, useDesktopFrame, mark, removeMark, setControl, input, answer, markScreen,
-  send, ask, askModels, setAskModel, setPauseOnAsk, editGoal, stepFrame, rewind,
+  send, ask, askModels, setAskModel, setPauseOnAsk, editGoal, stepFrame, rewind, decide, revokeApp, editPlan,
 }: PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'coCanvas'> & InjectFace<CanvasInjected>): ReactNode {
   const state = useCanvas(s => s)
   const [view, setView] = useState<CanvasSurface>('desktop')
@@ -72,6 +73,11 @@ export function CanvasBody({
   const drafts = state?.drafts ?? []
   const pending = state?.pending ?? []
   const question = state?.question ?? null
+  const confirmation = state?.confirmation ?? null
+  // The held action's target is drawn on the live view like a mark, so the user sees where it will land.
+  const target: CanvasMark[] = confirmation?.rect === undefined ? [] : [{
+    id: confirmation.id, surface: confirmation.surface, shape: 'box', rect: confirmation.rect, url: '', title: '', at: 0,
+  }]
   const steps = state?.steps ?? []
   const latestSurface = steps.at(-1)?.surface
   const shownStep = step === null ? undefined : steps.find(s => s.id === step)
@@ -155,13 +161,14 @@ export function CanvasBody({
       <span>{t('ask')} <strong>{question.text}</strong></span>
       <Button size="sm" variant="primary" onClick={() => { report(answer(question.id)) }}>{t('answer')}</Button>
     </div>}
+    {confirmation !== null && <ConfirmBanner confirmation={confirmation} decide={(decision) => { report(decide(confirmation.id, decision)) }} t={t} />}
     {desktop && step === null && <div className={css.toolbar}>
       <Button size="sm" variant="outline" onClick={() => { report(markScreen(SCREEN_MARK_DELAY_MS, document.documentElement.lang || navigator.language, t('ask.default'))) }}>{t('markScreen')}</Button>
       <span className={css.status}>{t('markScreenHint')}</span>
     </div>}
     {step === null
       ? <LiveSurface key={desktop ? 'desktop' : 'browser'} t={t} useFrame={desktop ? useDesktopFrame : useFrame} surface={desktop ? 'desktop' : 'browser'}
-        pending={[...pending, ...drafts]} shape={shape} replay={human && !desktop} failure={desktop ? null : state?.failure ?? null}
+        pending={[...target, ...pending, ...drafts]} shape={shape} replay={human && !desktop} failure={desktop ? null : state?.failure ?? null}
         mark={(value) => { report(mark(value)) }} input={(value) => { report(input(value)) }} />
       : <Surface t={t} frame={past?.step === step ? past.frame : null} surface={shownStep?.surface ?? 'desktop'} glyphs={stepMarks} shape={shape}
         replay={false} failure={null} mark={(value) => { setStepMarks(marks => [...marks, value]) }} input={() => {}} />}
@@ -191,6 +198,8 @@ export function CanvasBody({
     {step === null && pending.length > 0 && <div className={css.status}>
       {t('pending')} {pending.map(m => describe(m, t)).join('; ')}
     </div>}
+    <PlanCard plan={state?.plan ?? null} editPlan={(index, removed, note) => { report(editPlan(index, removed, note)) }} t={t} />
+    <AppsRow apps={state?.apps ?? []} revokeApp={(app) => { report(revokeApp(app)) }} t={t} />
     <Answers answers={state?.answers ?? []} askModel={state?.askModel ?? null} pauseOnAsk={state?.pauseOnAsk ?? false}
       askModels={askModels} setAskModel={setAskModel} setPauseOnAsk={setPauseOnAsk} report={report} t={t} />
   </div>

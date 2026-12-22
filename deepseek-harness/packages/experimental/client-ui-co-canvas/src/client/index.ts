@@ -50,6 +50,9 @@ function registerUi(ctx: Context): void {
     editGoal: goal => unwrap(remote.editGoal(goal)),
     stepFrame: step => unwrap(remote.stepFrame(step)),
     rewind: (step, marks, note) => unwrap(remote.rewind(step, marks, note)),
+    decide: (id, decision) => unwrap(remote.decide(id, decision)),
+    revokeApp: app => unwrap(remote.revokeApp(app)),
+    editPlan: (index, removed, note) => unwrap(remote.editPlan(index, removed, note)),
     markScreen: (delayMs, locale, defaultQuestion) => unwrap(remote.markScreen(delayMs, locale, defaultQuestion)),
   }
   ctx.effect(() => ctx.sidebarRightTabs.register({
@@ -60,7 +63,7 @@ function registerUi(ctx: Context): void {
     name: 'sidebar.right.pane.tab', key: CO_CANVAS_ID, locale: NS, inject: () => injected,
   }, CanvasBody)), 'co-canvas: body')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
-    name: 'sidebar.right.pane.tab.title', key: CO_CANVAS_ID, locale: NS,
+    name: 'sidebar.right.pane.tab.title', key: CO_CANVAS_ID, locale: NS, inject: () => ({ hooks: { canvas: state.store } }),
   }, CanvasTitle)), 'co-canvas: title')
 }
 

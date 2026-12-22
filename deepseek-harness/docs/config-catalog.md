@@ -1120,6 +1120,15 @@ export interface Config {
   historySettleMs: number
   /** Actions between refreshes of the task brief's summary. */
   briefEverySteps: number
+  /**
+   * Hold an action that may not be undoable until the user decides, with its target shown on the live
+   * view: `watched` only while someone has the co-canvas tab open, `always`, or `off`.
+   */
+  confirmRisky: 'off' | 'watched' | 'always'
+  /** `ask`: a desktop action on an application the user has not allowed waits for them. `allow`: every application is allowed. */
+  appAccess: 'ask' | 'allow'
+  /** Regular expression of application names the agent may never operate or launch, matched in lower case. */
+  blockedApps: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-co-canvas -->

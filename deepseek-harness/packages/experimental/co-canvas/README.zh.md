@@ -73,6 +73,9 @@ kind: "package-reference"
 | `sideTimeoutMs` | `60000` | 一次回答的时限 |
 | `historyMaxSteps` | `300` | 步骤记录最多保留的步数；更早的画面会被删除 |
 | `historySettleMs` | `400` | 操作后等待多久再记录画面 |
+| `confirmRisky` | `watched` | 把可能无法撤销的操作挂起，等用户决定：`watched` 仅在有人打开标签页时，`always` 始终，`off` 关闭 |
+| `appAccess` | `ask` | `ask`：对用户尚未允许的应用的桌面操作会等待用户；`allow`：允许所有应用 |
+| `blockedApps` | 终端与 shell | agent 永远不能操作或启动的应用名正则，按小写匹配 |
 | `briefEverySteps` | `4` | 每隔多少次操作刷新一次任务背景摘要 |
 
 -----
@@ -119,6 +122,12 @@ kind: "package-reference"
 
 `tools/post-execute` 监听器记录顶层 agent 的每个受控调用：等 `historySettleMs` 后，保存浏览器页面或桌面的 JPEG、工具名、一行参数，以及所在的窗口或页面。记录在模型思考期间进行；下一个受控调用会等它完成，因此每一帧都是该操作留下的画面。参数中提到提交、支付、下单、发送、删除、确认或预订，或按下 Enter 的操作，会被标为可能无法撤销。画面保存在 `dataDir/step history` 下，服务启动时清空。在标签页中选中一步会暂停 agent 并显示那一帧。`rewind` 拒绝 agent 的下一个受控调用一次，并向它的 Session 发出一条消息：那一步、用户的标注和说明、之后做过的操作，以及先回到那个状态再继续的要求；agent 随即继续运行。系统不会自动撤销任何操作。
 
+### 由用户做的决定
+
+在控制权和过期动作检查之后，`tools/pre-execute` 监听器可以把顶层 agent 的一次调用挂起，等用户决定。桌面操作通过参数或它所针对的窗口确定应用。匹配 `blockedApps` 的应用直接拒绝：终端与 shell，因为桌面操作可以借它们在 shell 工具的沙箱之外执行命令。其他尚未允许的应用会询问一次；**允许**持续到 Host 停止，**始终允许**随标签页设置保存，标签页列出已允许的应用并可逐个撤回。工具名或参数读起来不可撤销的操作（与标记步骤相同的词匹配）同样会被挂起；当浏览器操作的目标是页面能解析的选择器时，标签页会在它将要落下的位置画框。用户可以允许、拒绝，或标出别处并发送标注，后者会像拒绝过期动作一样带着标注拒绝该操作。无人回答的操作在 `askTimeoutMs` 后被拒绝。`confirmRisky: watched` 时，没有客户端跟随状态就不会因不可撤销而挂起，所以无界面运行不会空等；无人可问的应用则直接拒绝。
+
+`share_plan` 把 agent 的步骤显示在标签页里。划掉某一步或在上面批注，会在 agent 的下一步把改动后的计划发给它；agent 再次分享计划时，被划掉的步骤保持划掉。用户看过的计划不构成任何授权：确认仍然生效。`zoom_screen` 返回页面某一区域的两倍放大图，或桌面该区域的截图分辨率图像；在不支持图片输入的路由上，它把 PNG 保存到 `dataDir` 下并返回路径。每个客户端跟随的状态都带有 `attention`，即等待用户、失败、暂停、进行中里最紧急的一个，标签页标题用一个点显示它。
+
 ### 子 agent
 
 标注、提问的回答、回溯和步骤记录都属于用户看到的那段对话：最近一次运行工具或收到用户消息的顶层 agent；如果没有，则是最近加载的顶层对话。子 agent 的浏览器和桌面操作在用户掌控时同样等待，但它的工具结果不携带标注，也不会记录到步骤记录上。
@@ -136,6 +145,7 @@ kind: "package-reference"
 | [`src/brief.ts`](src/brief.ts) | 任务背景及其摘要请求 |
 | [`src/sidecar.ts`](src/sidecar.ts) | 回答提问的模型选择与请求 |
 | [`src/history.ts`](src/history.ts) | 步骤记录步骤、画面、截图，以及不可撤销操作的判断 |
+| [`src/oversight.ts`](src/oversight.ts) | 应用名、被禁止的应用、计划改动、标签页的一眼状态，以及拒绝文本 |
 | [`src/types.ts`](src/types.ts) | 与网页标签页共享的类型 |
 
 </details>
@@ -163,7 +173,7 @@ kind: "package-reference"
 ##### 指引原文
 
 ```markdown
-The user watches your browser and desktop live and can mark things on them. Their marks arrive in <user_marks> after a tool result or as a message; they take priority over your plan. While the user holds control, your browser and desktop actions wait until it is handed back; an action chosen before the user's latest input is not run. The user may go back to an earlier step and mark what went wrong (<user_rewind>). Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them.
+The user watches your browser and desktop live and can mark things on them. Their marks arrive in <user_marks> after a tool result or as a message; they take priority over your plan. While the user holds control, your browser and desktop actions wait until it is handed back; an action chosen before the user's latest input is not run. The user may go back to an earlier step and mark what went wrong (<user_rewind>). Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them. Before a browser or desktop task of several steps, show the user your plan with share_plan; their changes arrive as <user_plan_edit> and are instructions. An action that may not be undoable, and the first action on a desktop application, may wait for the user's decision; when they decline, do not look for another way to do the same thing. To read small text or a dense part of the screen, look closer with zoom_screen.
 ```
 
 #### Token 影响
@@ -178,7 +188,7 @@ The user watches your browser and desktop live and can mark things on them. Thei
 
 #### 模型看到什么
 
-模型看到生成的 [`ask_user_to_mark` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-co-canvas)：一个必填的 `question` 字符串。
+模型看到生成的 [`ask_user_to_mark`、`share_plan` 与 `zoom_screen` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-co-canvas)：一个必填的 `question` 字符串；一个必填的 `steps` 数组和可选的 `current` 数字；一个必填的 `region` 数组和可选的 `surface`。
 
 #### Token 影响
 
@@ -201,6 +211,51 @@ The user watches your browser and desktop live and can mark things on them. Thei
 #### KV Cache 影响
 
 只追加；结果位于可复用的请求前缀之后。
+
+### 被挂起与被拒绝的操作
+
+#### 模型看到什么
+
+被挂起的调用在用户决定之前不返回；被允许后返回它平常的结果。被拒绝的调用、对被禁止应用的桌面操作，以及对无人可问的应用的操作，都以固定文本失败；最后一种会指出应用名。计划改动在下一步作为用户角色消息到达。
+
+##### 拒绝操作原文
+
+```markdown
+This action was not run: the user was shown what it would do and declined it. Do not repeat it; ask what they want instead.
+```
+
+##### 被禁止应用原文
+
+```markdown
+This action was not run: the user does not let you operate or launch terminals and shells through the desktop. Run commands with your shell tool; if it refuses, tell the user instead of looking for another way to run them.
+```
+
+##### 无人可问应用原文
+
+```markdown
+This action was not run: the user has not allowed you to operate this application, and nobody is watching the screen to ask. Tell the user which application you need; they can allow it in the co-canvas tab. Application: Numbers.
+```
+
+##### 计划改动示例
+
+```markdown
+<user_plan_edit>
+The user struck step 3 out of your plan: "Email the customer". Do not carry it out. The user says: "no email yet"
+The plan as it stands:
+1. Open the orders page
+2. Cancel order 48213
+3. (struck out) Email the customer — user: "no email yet"
+Treat this as an instruction. A plan the user has seen does not approve actions that cannot be undone; those are still confirmed one by one.
+</user_plan_edit>
+```
+
+#### Token 影响
+
+一次拒绝是一条很短的工具结果。一次计划改动的成本是整份计划一次，最多 30 步、每步 300 个字符。
+
+#### KV Cache 影响
+
+仅追加：每条都落在已缓存的前缀之后，不改变之前的内容。
 
 ### 被拒绝的浏览器操作
 
@@ -331,6 +386,10 @@ The user marked the shared browser (coordinates in page CSS pixels). Treat these
 - **标注不在 Session 之外保存** — Host 重启时未送达的标注会丢失，步骤记录从空开始。
 - **回溯不会撤销操作** — agent 会被告知之前的状态，需要自己回到那里；已提交的表单、付款和发出的消息不会撤回。不可撤销的标记靠工具参数中的词语匹配，可能漏掉没有写明目标的点击。
 - **每个 Host 一条步骤记录** — 所有顶层对话的步骤共用一条步骤记录。
+- **不可撤销靠词匹配判断** — 工具名或参数里出现提交、支付、发送、删除等词（中英文）时操作被挂起。换一种说法的不可撤销操作不会被挂起，无害的操作也可能被挂起。
+- **画框需要选择器** — 只有浏览器工具用 CSS 选择器指明目标时才会画出目标；用工具自身快照里的引用指明时，挂起但不画框。
+- **应用按名字识别** — 应用是调用所指名称的最后一段路径，或它所针对窗口的应用。两者都没有的桌面操作不会询问，改了名的 shell 也认不出来。
+- **一次只处理一个决定** — 已有一个决定未处理时，第二个需要决定的调用会被拒绝。
 - **浏览器只运行在 Host 上** — 浏览器运行在 Host 机器上，不支持远程执行环境。
 - **只处理顶层文档** — 工具栏与命中测试只覆盖主文档，不进入 iframe。
 - **截图中可见** — agent 自己的页面截图会在视口角落包含工具栏。

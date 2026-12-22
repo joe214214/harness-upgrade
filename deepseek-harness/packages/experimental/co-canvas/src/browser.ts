@@ -8,6 +8,7 @@
 
 import { connect } from 'node:net'
 import { chromium } from 'playwright-core'
+import sharp from 'sharp'
 import type { BrowserContext, CDPSession, Page } from 'playwright-core'
 import { OVERLAY_BINDING, OVERLAY_SOURCE, OVERLAY_TAG, OVERLAY_WORLD } from './overlay.ts'
 import type { OverlayMessage, OverlayState } from './overlay.ts'
@@ -202,6 +203,41 @@ export class SharedBrowser {
     const page = target ?? this.page
     if (page === undefined) return { url: '', title: '' }
     return { url: page.url(), title: await page.title().catch(() => '') }
+  }
+
+  /**
+   * Find where a browser tool's target is on the active page. The agent's tools name an element by
+   * a CSS selector or by a reference from their own snapshot; only a selector can be resolved here.
+   * @param target - the tool call's target.
+   * @returns the element's box in viewport CSS pixels, or undefined when it is a snapshot reference, matches nothing, or is off screen.
+   */
+  async locate(target: string): Promise<CanvasRect | undefined> {
+    const page = this.page
+    if (page === undefined || target.trim() === '' || /^(f\d+)?e\d+$/u.test(target.trim())) return undefined
+    try {
+      const box = await page.locator(target).first().boundingBox({ timeout: 1500 })
+      return box === null ? undefined : { x: box.x, y: box.y, width: box.width, height: box.height }
+    } catch (error: unknown) {
+      // Not a selector this page can resolve: the confirmation is shown without a box.
+      void error
+      return undefined
+    }
+  }
+
+  /**
+   * Capture one area of the active page at twice its CSS size, for reading small text.
+   * @param rect - area in viewport CSS pixels.
+   * @returns PNG bytes, or undefined without an active page.
+   */
+  async zoom(rect: CanvasRect): Promise<Buffer | undefined> {
+    const page = this.page
+    if (page === undefined) return undefined
+    const { width, height } = this.viewport()
+    const x = Math.max(0, Math.min(rect.x, width - 1))
+    const y = Math.max(0, Math.min(rect.y, height - 1))
+    const clip = { x, y, width: Math.max(1, Math.min(rect.width, width - x)), height: Math.max(1, Math.min(rect.height, height - y)) }
+    const png = await page.screenshot({ clip, type: 'png' })
+    return sharp(png).resize({ width: Math.round(clip.width * 2), kernel: 'lanczos3' }).png().toBuffer()
   }
 
   /**

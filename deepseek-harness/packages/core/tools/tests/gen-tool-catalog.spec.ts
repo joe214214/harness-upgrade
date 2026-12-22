@@ -38,11 +38,12 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       'read_audio', 'read_document', 'read_external_session', 'read_image', 'read_mcp_resource', 'read_video',
       'recall', 'run_code', 'schedule_create', 'schedule_edit', 'schedule_list', 'schedule_view', 'send_message',
       'session_event_read', 'session_event_search', 'session_event_trace', 'session_search', 'session_send_message',
-      'session_trace', 'share_session', 'skill', 'stagehand_act', 'stagehand_extract', 'stagehand_navigate',
-      'stagehand_observe', 'stagehand_screenshot', 'stagehand_tabs', 'str_replace_editor', 'subagent', 'subagent_oar',
-      'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'terminal_close', 'terminal_list',
-      'terminal_open', 'terminal_read', 'terminal_send', 'terminal_signal', 'todo_write', 'update_goal',
-      'user_terminal_list', 'user_terminal_read', 'wait_agent', 'web_fetch', 'web_search', 'workflow', 'write',
+      'session_trace', 'share_plan', 'share_session', 'skill', 'stagehand_act', 'stagehand_extract',
+      'stagehand_navigate', 'stagehand_observe', 'stagehand_screenshot', 'stagehand_tabs', 'str_replace_editor',
+      'subagent', 'subagent_oar', 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update',
+      'terminal_close', 'terminal_list', 'terminal_open', 'terminal_read', 'terminal_send', 'terminal_signal',
+      'todo_write', 'update_goal', 'user_terminal_list', 'user_terminal_read', 'wait_agent', 'web_fetch',
+      'web_search', 'workflow', 'write', 'zoom_screen',
     ])
     // Every tool carries a JSON-Schema `parameters` object (what the model sees).
     for (const entry of catalog) {

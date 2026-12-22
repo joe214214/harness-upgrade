@@ -72,6 +72,8 @@ def overlay(repo: Path, run_dir: Path, port: int, arm: str, oracle: str | None, 
         f"        debugPort: {port}\n"
         "        headless: true\n"
         "        pageToolbar: false\n"
+        # The scripted user follows the state like an open tab; it answers questions, not confirmations.
+        "        confirmRisky: 'off'\n"
         f"{browser}{hidden}"
         "    - id: browser-use\n"
         f"      name: '{repo}/packages/browser-use/browser-use/src/index.ts'\n"

@@ -48,3 +48,15 @@
 .answerLine[data-status='failed'] { color: var(--dsw-alias-state-error-primary); }
 .answerLine[data-status='answering'] { color: var(--dsw-alias-label-secondary); }
 .stepTag { margin-right: 6px; padding: 0 4px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-tertiary); font-size: var(--dsw-font-xxxs-11); }
+.confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 0.5px solid var(--dsw-alias-state-error-primary); border-radius: 8px; }
+.confirmText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.confirmAction { color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-xxs-12); overflow-wrap: anywhere; }
+.struck { margin-right: 6px; color: var(--dsw-alias-label-tertiary); text-decoration: line-through; overflow-wrap: anywhere; }
+.planNote { margin-right: 6px; color: var(--dsw-alias-state-business-primary); font-size: var(--dsw-font-xxs-12); overflow-wrap: anywhere; }
+.item[data-current='true'] > .itemText { font-weight: 600; }
+.apps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.app { display: inline-flex; align-items: center; gap: 2px; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-xxs-12); }
+.attention { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-label-tertiary); vertical-align: middle; }
+.attention[data-attention='needs-you'] { background: var(--dsw-alias-state-error-primary); }
+.attention[data-attention='working'] { background: var(--dsw-alias-state-business-primary); }
+.attention[data-attention='failed'] { background: var(--dsw-alias-state-error-primary); }

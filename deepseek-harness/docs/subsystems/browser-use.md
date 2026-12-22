@@ -78,6 +78,28 @@ Owner of the shared browser and of the user's marks and control.
 @Remote({ mode: 'stream' }) async* follow(signal: AbortSignal): AsyncIterable<CanvasState>
 
 /**
+ * Decide a held action: run it, run it and remember the application, or decline it.
+ * @param id - the confirmation being answered.
+ * @param decision - the user's decision.
+ */
+@Remote decide(id: string, decision: CanvasDecision): void
+
+/**
+ * Withdraw an application the user allowed; the agent's next action on it asks again.
+ * @param app - the application's name as listed.
+ */
+@Remote async revokeApp(app: string): Promise<void>
+
+/**
+ * Strike a step out of the agent's plan, restore it, or write on it. The agent is told at its next step.
+ * @param index - 0-based step.
+ * @param removed - whether the step is struck out.
+ * @param note - what the user writes on the step; empty clears it.
+ * @throws RemoteError when the plan has no such step.
+ */
+@Remote editPlan(index: number, removed: boolean, note: string): void
+
+/**
  * Stream JPEG frames of the active page.
  * @param signal - Client observation lifetime.
  * @returns frames; slow readers receive only the newest. While the agent is paused the stream
