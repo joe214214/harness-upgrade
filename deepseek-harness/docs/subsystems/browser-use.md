@@ -96,11 +96,11 @@ Owner of the shared browser and of the user's marks and control.
 
 /**
  * Ask a light model about the screen without stopping the agent. On the live view the draft marks
- * are the subject, and the agent never receives them as instructions; on a timeline step, the marks
+ * are the subject, and the agent never receives them as instructions; on a recorded step, the marks
  * drawn on that step's frame are. The question and answer are then left for the agent at its next
  * step, without waking it or asking it to reply.
  * @param question - the user's question.
- * @param step - timeline step the marks were drawn on; omitted for the live view.
+ * @param step - recorded step the marks were drawn on; omitted for the live view.
  * @param marks - marks on that step's frame, in its coordinates.
  * @returns the answer's id; its text arrives through `follow`.
  */
@@ -131,7 +131,7 @@ Owner of the shared browser and of the user's marks and control.
 @Remote editGoal(goal: string): void
 
 /**
- * The screen after one timeline step.
+ * The screen after one recorded step.
  * @param step - step id.
  * @returns the frame.
  * @throws RemoteError when the step is no longer kept.

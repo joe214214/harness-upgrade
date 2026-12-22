@@ -43,7 +43,7 @@ export function apply(ctx, config) {
         if (rect !== undefined) await ctx.coCanvas.mark({ shape: 'box', rect })
         ctx.coCanvas.answer(state.question.id)
       }
-      if (mode === 'correct' && !corrected && state.url.includes(pageMarker) && state.timeline.length > 0) {
+      if (mode === 'correct' && !corrected && state.url.includes(pageMarker) && state.steps.length > 0) {
         corrected = true
         ctx.coCanvas.setControl('paused')
         const rect = await rectOf(target)
@@ -52,7 +52,7 @@ export function apply(ctx, config) {
           await ctx.coCanvas.send('Change of plan: this one instead.')
         }
         ctx.coCanvas.setControl('agent')
-        note('correction', { afterStep: state.timeline.length, marked: rect !== undefined })
+        note('correction', { afterStep: state.steps.length, marked: rect !== undefined })
       }
     }
   }

@@ -7,7 +7,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'co-canvas/not-in-control': { readonly control: CanvasControl }
     /** Marks were sent back to a past step before any agent used co-canvas or sent a message. */
     'co-canvas/no-agent': Record<string, never>
-    /** A timeline step is no longer kept. */
+    /** A recorded step is no longer kept. */
     'co-canvas/no-step': { readonly step: string }
     /** No configured model provider offers the model chosen for side questions. */
     'co-canvas/no-model': { readonly model: string }
@@ -108,7 +108,7 @@ export interface CanvasState {
   /** Pause the agent while a side question is answered. */
   readonly pauseOnAsk: boolean
   /** The agent's recorded browser and desktop actions, oldest first. */
-  readonly timeline: readonly TimelineStep[]
+  readonly steps: readonly CanvasStep[]
   /** Whether the desktop surface is enabled. */
   readonly desktop: boolean
   readonly question: CanvasQuestion | null
@@ -182,16 +182,16 @@ export interface SideAnswer {
   readonly model: string
   /** Epoch milliseconds. */
   readonly at: number
-  /** Timeline step the question was asked on; absent for the live view. */
+  /** StepHistory step the question was asked on; absent for the live view. */
   readonly step?: number
   /** Number of marks the question referred to. */
   readonly marks: number
 }
 
 /** One recorded browser or desktop action of the agent, with the screen after it. */
-export interface TimelineStep {
+export interface CanvasStep {
   readonly id: string
-  /** 1-based position in the timeline. */
+  /** 1-based position in the step history. */
   readonly index: number
   /** Epoch milliseconds. */
   readonly at: number

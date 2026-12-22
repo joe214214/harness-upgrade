@@ -4,7 +4,7 @@
  * grounded to the element or window under each mark; the agent can also ask the
  * user to mark something with `ask_user_to_mark`. Side questions about the screen
  * are answered by a light model from a task brief, and every browser or desktop
- * action is kept on a timeline the user can go back to.
+ * action is kept on a step history the user can go back to.
  * @module @deepseek-ai/dsh-co-canvas
  */
 
@@ -35,20 +35,20 @@ import type { Page } from 'playwright-core'
 import type { OverlayMessage, OverlayState } from './overlay.ts'
 import { describeMark, marksMessage } from './marks.ts'
 import { BRIEF_SYSTEM, TaskBriefTracker, parseBriefSummary } from './brief.ts'
-import { Timeline, describeArgs } from './timeline.ts'
+import { StepHistory, describeArgs } from './history.ts'
 import { askSide, listChoices, resolveChoice } from './sidecar.ts'
 import type { SideModels } from './sidecar.ts'
 import type {
   CanvasControl, CanvasFrame, CanvasInput, CanvasMark, CanvasQuestion, CanvasState, CanvasSurface, DesktopWindow, MarkInput, ModelChoice,
-  ScreenMarkOutcome, SideAnswer, TimelineStep,
+  ScreenMarkOutcome, SideAnswer, CanvasStep,
 } from './types.ts'
 
 export type * from './types.ts'
 export { describeMark, describeTarget, describeWindow, marksMessage } from './marks.ts'
 export { BRIEF_SYSTEM, TaskBriefTracker, parseBriefSummary } from './brief.ts'
 export type { BriefAction, BriefSummarizer } from './brief.ts'
-export { Timeline, cropFrame, describeArgs, looksIrreversible } from './timeline.ts'
-export type { StepInput } from './timeline.ts'
+export { StepHistory, cropFrame, describeArgs, looksIrreversible } from './history.ts'
+export type { StepInput } from './history.ts'
 export { SIDE_SYSTEM, askSide, listChoices, resolveChoice } from './sidecar.ts'
 export type { SideModels, SideRequest } from './sidecar.ts'
 export { SharedDesktop, actionWindow, markSvg, openCuaDriver, windowAt } from './desktop.ts'
@@ -128,7 +128,7 @@ export interface Config {
    * title or application, such as invisible full-screen overlays; empty ignores none.
    */
   ignoredWindows: string
-  /** Directory of the timeline's frames and of the panel's settings. */
+  /** Directory of the step history's frames and of the panel's settings. */
   dataDir: string
   /** Provider of the side-question model; empty uses the first provider with credentials that offers it. */
   askProvider: string
@@ -138,10 +138,10 @@ export interface Config {
   askMaxTokens: number
   /** Deadline of one side answer. */
   sideTimeoutMs: number
-  /** Most timeline steps kept; older frames are deleted. */
-  timelineMaxSteps: number
+  /** Most recorded steps kept; older frames are deleted. */
+  historyMaxSteps: number
   /** Wait after an action before its screen is recorded, so the screen has settled. */
-  timelineSettleMs: number
+  historySettleMs: number
   /** Actions between refreshes of the task brief's summary. */
   briefEverySteps: number
 }
@@ -259,8 +259,8 @@ export default class CoCanvas extends TypertRemoteService {
     askModel: z.string().min(1).default('deepseek-flash'),
     askMaxTokens: z.natural().min(64).default(600),
     sideTimeoutMs: z.natural().min(1000).default(60_000),
-    timelineMaxSteps: z.natural().min(1).default(300),
-    timelineSettleMs: z.natural().default(400),
+    historyMaxSteps: z.natural().min(1).default(300),
+    historySettleMs: z.natural().default(400),
     briefEverySteps: z.natural().min(1).default(4),
   })
 
@@ -292,7 +292,7 @@ export default class CoCanvas extends TypertRemoteService {
   /** What the agent is doing and where. */
   readonly brief: TaskBriefTracker
   /** Screens after the agent's browser and desktop actions. */
-  readonly timeline: Timeline
+  readonly history: StepHistory
   private answers: SideAnswer[] = []
   /** The user's choice of side-question model; undefined uses the configured one. */
   private askChoice: ModelChoice | undefined
@@ -325,7 +325,7 @@ export default class CoCanvas extends TypertRemoteService {
         ...config.ignoredWindows === '' ? {} : { ignoredWindows: new RegExp(config.ignoredWindows, 'u') },
       })
       : undefined
-    this.timeline = new Timeline(join(config.dataDir, 'timeline'), config.timelineMaxSteps)
+    this.history = new StepHistory(join(config.dataDir, 'steps'), config.historyMaxSteps)
     const summarize = (input: string, signal: AbortSignal): ReturnType<CoCanvas['summarizeBrief']> => this.summarizeBrief(input, signal)
     this.brief = new TaskBriefTracker(config.briefEverySteps, summarize, () => { this.changed() })
 
@@ -397,7 +397,7 @@ export default class CoCanvas extends TypertRemoteService {
       if (surface !== undefined) {
         // Recorded after the result returns, while the model thinks; the next gated action waits for it.
         this.capturing = this.capturing.then(() => this.recordStep(exec, surface)).catch((error: unknown) => {
-          console.error('[co-canvas]', `could not record a timeline step: ${String(error)}`)
+          console.error('[co-canvas]', `could not record a recorded step: ${String(error)}`)
         })
       }
       const context = await this.takeDelivery(exec)
@@ -506,18 +506,18 @@ export default class CoCanvas extends TypertRemoteService {
 
   /**
    * Ask a light model about the screen without stopping the agent. On the live view the draft marks
-   * are the subject, and the agent never receives them as instructions; on a timeline step, the marks
+   * are the subject, and the agent never receives them as instructions; on a recorded step, the marks
    * drawn on that step's frame are. The question and answer are then left for the agent at its next
    * step, without waking it or asking it to reply.
    * @param question - the user's question.
-   * @param step - timeline step the marks were drawn on; omitted for the live view.
+   * @param step - recorded step the marks were drawn on; omitted for the live view.
    * @param marks - marks on that step's frame, in its coordinates.
    * @returns the answer's id; its text arrives through `follow`.
    */
   @Remote
   async ask(question: string, step?: string, marks?: readonly MarkInput[]): Promise<string> {
     const text = question.trim() === '' ? 'What is this?' : question.trim()
-    const onStep = step === undefined ? undefined : this.timeline.get(step)
+    const onStep = step === undefined ? undefined : this.history.get(step)
     if (step !== undefined && onStep === undefined) throw new RemoteError('co-canvas/no-step', 'That step is no longer kept', { step })
     const live = onStep === undefined ? this.drafts.splice(0) : []
     const subject = onStep === undefined ? live.map(p => p.mark) : marks ?? []
@@ -576,14 +576,14 @@ export default class CoCanvas extends TypertRemoteService {
   }
 
   /**
-   * The screen after one timeline step.
+   * The screen after one recorded step.
    * @param step - step id.
    * @returns the frame.
    * @throws RemoteError when the step is no longer kept.
    */
   @Remote
   async stepFrame(step: string): Promise<CanvasFrame> {
-    const frame = await this.timeline.frame(step)
+    const frame = await this.history.frame(step)
     if (frame === undefined) throw new RemoteError('co-canvas/no-step', 'That step is no longer kept', { step })
     return frame
   }
@@ -599,11 +599,11 @@ export default class CoCanvas extends TypertRemoteService {
    */
   @Remote
   async rewind(step: string, marks: readonly MarkInput[], note: string): Promise<void> {
-    const target = this.timeline.get(step)
+    const target = this.history.get(step)
     if (target === undefined) throw new RemoteError('co-canvas/no-step', 'That step is no longer kept', { step })
     const agent = this.agent ?? this.latestRoot()
     if (agent === undefined) throw new RemoteError('co-canvas/no-agent', 'Start a conversation with the agent first', {})
-    const later = this.timeline.after(step)
+    const later = this.history.after(step)
     const lines = [`<user_rewind step="${target.index}">`,
       `The user went back to step ${target.index} of your work, after you ran ${target.tool} ${target.action}, and marked where it went wrong.`,
       `The screen then: ${[target.app, target.window, target.url].filter(x => x !== '').join(' · ') || 'unknown'}.`]
@@ -616,7 +616,7 @@ export default class CoCanvas extends TypertRemoteService {
     lines.push(`Return to the state of step ${target.index} before continuing: undo or navigate back where you can${target.url === '' ? '' : ` (the page then was ${target.url})`}. `
       + 'Actions such as submitting, paying, or sending cannot be undone; if you took one, tell the user instead of repeating it.')
     lines.push('</user_rewind>')
-    const crops = await this.timeline.crops(step, marks, this.config.cropMargin)
+    const crops = await this.history.crops(step, marks, this.config.cropMargin)
     const accepts = crops.length > 0 && this.ctx.get('attachments') !== undefined
       && await routeAcceptsImages(this.ctx, { agent, signal: AbortSignal.timeout(30_000) })
     const images: ContentBlock[] = accepts ? (await this.storeImages(crops.slice(-this.config.maxCropsPerMessage))).map(attachment => ({ type: 'image', attachment })) : []
@@ -811,7 +811,7 @@ export default class CoCanvas extends TypertRemoteService {
       answers: this.answers,
       askModel: this.askChoice ?? this.defaultResolved ?? null,
       pauseOnAsk: this.pauseOnAsk,
-      timeline: this.timeline.list(),
+      steps: this.history.list(),
       desktop: this.desktop !== undefined,
       question: this.question === undefined ? null : { id: this.question.id, text: this.question.text },
       pending: this.pending.map(p => p.mark),
@@ -918,7 +918,7 @@ export default class CoCanvas extends TypertRemoteService {
   }
 
   /** Persist the newest crops when the agent's route accepts images. */
-  private async answer$(entry: SideAnswer, choice: ModelChoice | undefined, step: TimelineStep | undefined,
+  private async answer$(entry: SideAnswer, choice: ModelChoice | undefined, step: CanvasStep | undefined,
     live: readonly PendingMark[], stepMarks: readonly MarkInput[]): Promise<void> {
     const update = (patch: Partial<SideAnswer>): void => {
       this.answers = this.answers.map(a => (a.id === entry.id ? { ...a, ...patch } : a))
@@ -967,12 +967,12 @@ export default class CoCanvas extends TypertRemoteService {
 
   /** The marks' crops, or the whole screen when nothing was marked. */
   private async subjectImages(
-    step: TimelineStep | undefined, live: readonly PendingMark[], stepMarks: readonly MarkInput[],
+    step: CanvasStep | undefined, live: readonly PendingMark[], stepMarks: readonly MarkInput[],
   ): Promise<Buffer[]> {
     const max = Math.max(1, this.config.maxCropsPerMessage)
     if (step !== undefined) {
-      if (stepMarks.length > 0) return (await this.timeline.crops(step.id, stepMarks, this.config.cropMargin)).slice(-max)
-      const frame = await this.timeline.frame(step.id)
+      if (stepMarks.length > 0) return (await this.history.crops(step.id, stepMarks, this.config.cropMargin)).slice(-max)
+      const frame = await this.history.frame(step.id)
       return frame === undefined ? [] : [Buffer.from(frame.data, 'base64')]
     }
     const crops = live.flatMap(p => (p.crop === undefined ? [] : [p.crop])).slice(-max)
@@ -1028,7 +1028,7 @@ export default class CoCanvas extends TypertRemoteService {
 
   /** Record the screen after one browser or desktop action, and note the action in the brief. */
   private async recordStep(exec: ToolExecution, surface: CanvasSurface): Promise<void> {
-    await new Promise(resolve => setTimeout(resolve, this.config.timelineSettleMs))
+    await new Promise(resolve => setTimeout(resolve, this.config.historySettleMs))
     const args = typeof exec.arguments === 'object' && exec.arguments !== null ? exec.arguments as Record<string, unknown> : {}
     const tool = exec.name.replace(/^(mcp__.+?__|cua_driver_native__)/u, '')
     const action = describeArgs(args)
@@ -1056,7 +1056,7 @@ export default class CoCanvas extends TypertRemoteService {
       }
     }
     if (frame === undefined) return
-    await this.timeline.record({ at: Date.now(), surface, tool, action, app, window, url }, frame)
+    await this.history.record({ at: Date.now(), surface, tool, action, app, window, url }, frame)
     this.brief.noteAction({ tool, action, app, window, url })
   }
 

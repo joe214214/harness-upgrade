@@ -1,5 +1,5 @@
 ---
-description: "Experimental co-canvas: a shared browser and desktop the user watches live, marks, asks about, rewinds, and takes over while the agent works, with marks grounded to page elements or desktop windows, side questions answered by a light model, and a timeline of the agent's actions, for users and maintainers composing human-in-the-loop browser and computer use."
+description: "Experimental co-canvas: a shared browser and desktop the user watches live, marks, asks about, rewinds, and takes over while the agent works, with marks grounded to page elements or desktop windows, side questions answered by a light model, and a step history of the agent's actions, for users and maintainers composing human-in-the-loop browser and computer use."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-co-canvas` lets the user work beside the agent in a shared browser and, with `desktop`, on the desktop: watch both live, mark them, pause the agent, or take over. Marks resolve to the element or window underneath; sent marks reach the agent with its next tool result. **Ask** sends a question about them to a light model that answers within seconds from a task brief recorded while the agent works, which keeps working. A timeline keeps the screen after each action, so the user can send the agent back to any step.
+`dsh-co-canvas` lets the user work beside the agent in a shared browser and, with `desktop`, on the desktop: watch both live, mark them, pause the agent, or take over. Marks resolve to the element or window underneath; sent marks reach the agent with its next tool result. **Ask** sends a question about them to a light model that answers within seconds from a task brief recorded while the agent works, which keeps working. A step history keeps the screen after each action, so the user can send the agent back to any step.
 
 ## Table of Contents
 
@@ -66,13 +66,13 @@ Mount it with the co-canvas tab and a browser-use provider in attach mode that p
 | `gatedDesktopTools` | Cua Driver action tools | Regular expression for the agent's desktop action tools; matching calls wait while the user holds control, like `gatedTools` |
 | `hiddenTools` | empty | Regular expression for global tools withdrawn from every agent through the tool registry's per-agent restriction, such as computer-use tools that duplicate the shared browser's; empty hides nothing |
 | `ignoredWindows` | invisible Windows overlays | Regular expression for windows never named as the target of a mark or action, matched against title or application, such as the NVIDIA overlay that covers the screen; empty ignores none |
-| `dataDir` | `~/.dsh-co-canvas` | Timeline frames and the tab's settings |
+| `dataDir` | `~/.dsh-co-canvas` | Step history frames and the tab's settings |
 | `askProvider` | empty | Provider of the side-question model; empty uses the first provider with an API key that offers it |
 | `askModel` | `deepseek-flash` | Model that answers side questions and summarizes the task brief, until the user picks another in the tab |
 | `askMaxTokens` | `600` | Output cap of one side answer |
 | `sideTimeoutMs` | `60000` | Deadline of one side answer |
-| `timelineMaxSteps` | `300` | Most timeline steps kept; older frames are deleted |
-| `timelineSettleMs` | `400` | Wait after an action before its screen is recorded |
+| `historyMaxSteps` | `300` | Most recorded steps kept; older frames are deleted |
+| `historySettleMs` | `400` | Wait after an action before its screen is recorded |
 | `briefEverySteps` | `4` | Actions between refreshes of the task brief's summary |
 
 -----
@@ -113,15 +113,15 @@ The brief holds the goal, the application, window and page of the agent's last a
 
 ### Side questions
 
-`ask` takes the draft marks, which the agent then never receives, or takes marks drawn on a timeline step's frame, and sends one request to the side-question model: the brief, the last eight actions, a description of each mark, and the marks' crops on image-capable models (when nothing is marked, the window of the agent's latest desktop action, or the browser page), with the model's least reasoning effort. The answer streams into the tab. The agent keeps working unless the user turned on pausing for questions. When the answer is complete, the question and answer are queued in the agent's inbox for its next step, without waking it, as a user message the agent is told not to answer. The model is chosen in the tab from every model of every provider with an API key and is kept in `dataDir` with the pause choice.
+`ask` takes the draft marks, which the agent then never receives, or takes marks drawn on a recorded step's frame, and sends one request to the side-question model: the brief, the last eight actions, a description of each mark, and the marks' crops on image-capable models (when nothing is marked, the window of the agent's latest desktop action, or the browser page), with the model's least reasoning effort. The answer streams into the tab. The agent keeps working unless the user turned on pausing for questions. When the answer is complete, the question and answer are queued in the agent's inbox for its next step, without waking it, as a user message the agent is told not to answer. The model is chosen in the tab from every model of every provider with an API key and is kept in `dataDir` with the pause choice.
 
-### Timeline and going back
+### Step history and going back
 
-A `tools/post-execute` listener records each gated call of the top-level agent: after `timelineSettleMs`, a JPEG of the browser page or the desktop, the tool, its arguments in one line, and the window or page. Recording runs while the model thinks; the next gated call waits for it, so each frame shows the screen its action left. Actions whose arguments name submitting, paying, ordering, sending, deleting, confirming or booking, or a key press of Enter, are flagged as possibly irreversible. Frames live under `dataDir/timeline`, which is emptied when the service starts. Selecting a step in the tab pauses the agent and shows that frame. `rewind` refuses the agent's next gated call once and steers its Session with the step, the user's marks and note, the actions taken since, and the request to return to that state before continuing; the agent resumes. Nothing is undone automatically.
+A `tools/post-execute` listener records each gated call of the top-level agent: after `historySettleMs`, a JPEG of the browser page or the desktop, the tool, its arguments in one line, and the window or page. Recording runs while the model thinks; the next gated call waits for it, so each frame shows the screen its action left. Actions whose arguments name submitting, paying, ordering, sending, deleting, confirming or booking, or a key press of Enter, are flagged as possibly irreversible. Frames live under `dataDir/step history`, which is emptied when the service starts. Selecting a step in the tab pauses the agent and shows that frame. `rewind` refuses the agent's next gated call once and steers its Session with the step, the user's marks and note, the actions taken since, and the request to return to that state before continuing; the agent resumes. Nothing is undone automatically.
 
 ### Subagents
 
-Marks, side answers, rewinds and the timeline belong to the conversation the user sees: the top-level agent that most recently ran a tool or received a user message, or else the most recently loaded top-level conversation. A subagent's browser and desktop actions still wait while the user holds control, but its tool results carry no marks and are not recorded on the timeline.
+Marks, side answers, rewinds and the step history belong to the conversation the user sees: the top-level agent that most recently ran a tool or received a user message, or else the most recently loaded top-level conversation. A subagent's browser and desktop actions still wait while the user holds control, but its tool results carry no marks and are not recorded on the step history.
 
 ### Source map
 
@@ -135,7 +135,7 @@ Marks, side answers, rewinds and the timeline belong to the conversation the use
 | [`src/screen-marker.ts`](src/screen-marker.ts) | Full-screen marking on a frozen screenshot |
 | [`src/brief.ts`](src/brief.ts) | Task brief and its summary request |
 | [`src/sidecar.ts`](src/sidecar.ts) | Side-question model choice and request |
-| [`src/timeline.ts`](src/timeline.ts) | Timeline steps, frames, crops, irreversible-action check |
+| [`src/history.ts`](src/history.ts) | Step history steps, frames, crops, irreversible-action check |
 | [`src/types.ts`](src/types.ts) | Types shared with the Web tab |
 
 </details>
@@ -328,9 +328,9 @@ Append-only; the message follows the tool result it is attached to.
 <a id="known-limitations-and-deferred-work"></a>
 
 - **One shared browser per Host** — every Session that attaches uses the same browser, and one question can be open at a time.
-- **Marks are not stored outside the Session** — undelivered marks are lost when the Host restarts, and the timeline starts empty.
+- **Marks are not stored outside the Session** — undelivered marks are lost when the Host restarts, and the step history starts empty.
 - **Going back does not undo** — the agent is told the earlier state and must return to it itself; submitted forms, payments, and sent messages stay done. The irreversible-action flag is a word match on tool arguments and can miss clicks that name no target.
-- **One timeline per Host** — steps of every top-level conversation share one timeline.
+- **One step history per Host** — steps of every top-level conversation share one step history.
 - **Host-only browser** — the browser runs on the Host machine; remote execution environments are not supported.
 - **Top frame only** — the toolbar and hit testing cover the main document, not iframes.
 - **Visible to screenshots** — the agent's own page screenshots include the toolbar in a corner of the viewport.

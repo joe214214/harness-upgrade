@@ -24,7 +24,7 @@ DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Ou
 | Work in a browser the user watches live, marks, and can take over | `dsh-co-canvas` + Web tab | `ask_user_to_mark` |
 | Operate the desktop (computer use) while the user watches, marks windows, or marks the frozen screen | co-canvas `desktop` + official `dsh-experimental-computer-use-cua-driver-native` | `cua_driver_native__*` |
 | Ask about what's on screen without stopping the agent: a light model you choose answers in seconds from a task brief recorded while the agent works | co-canvas **Ask** | — |
-| Go back to any earlier step of the agent's work, mark what went wrong, and send it back there | co-canvas **Timeline** | — |
+| Go back to any earlier step of the agent's work, mark what went wrong, and send it back there | co-canvas **Steps** | — |
 | Open a Claude Code, Codex, or Gemini CLI session here and follow it live; share this conversation as their native session; share memory both ways | `dsh-agent-bridge` + Web tab | `external_sessions`, `open_external_session`, `share_session`, `external_memory` |
 | (shared) command runner, cache, windows, image commits | `dsh-media-core` | — |
 
@@ -106,9 +106,9 @@ The model menu under the message box picks the model for the conversation. **Man
 |---|---|
 | ![Agent answering what Claude Code just did, from a relayed update](docs/agent-bridge-followed.png) | ![Shared with Codex and Gemini CLI with resume commands; followed sessions; other agents' sessions; memory](docs/agent-bridge-tab.png) |
 
-**Co-canvas on the desktop · Ask on the side, go back in time.** With the official Cua Driver computer-use provider, the same tab shows the desktop live. A real run on the DeepSeek API with a flight-search app on the desktop: asked for the cheapest Shanghai→Beijing flight on 20 November, the agent worked the app with computer use while the tab's **Task** card filled itself in: the goal, the window "飞行网 · 机票查询", and a progress line. Mid-task the user boxed a result row and asked "这班几点到北京？是在哪个网站上？"; `deepseek-flash` answered in the tab in **3.1 s** ("HU7604 21:55 到达北京，¥640，在飞行网的机票查询页面上") while the agent kept working, and the question and answer reached the agent as information only. Then the user picked step 2 on the **Timeline** (the agent paused and the tab showed that step's screen), wrote "日期错了，我要的是 11月21日", and pressed **Went wrong here**: the agent went back, searched the 21st, and reported CA1832 at ¥540. Nothing was booked. **Mark on screen** freezes the real screen full screen for marking.
+**Co-canvas on the desktop · Ask on the side, go back in time.** With the official Cua Driver computer-use provider, the same tab shows the desktop live. A real run on the DeepSeek API with a flight-search app on the desktop: asked for the cheapest Shanghai→Beijing flight on 20 November, the agent worked the app with computer use while the tab's **Task** card filled itself in: the goal, the window "飞行网 · 机票查询", and a progress line. Mid-task the user boxed a result row and asked "这班几点到北京？是在哪个网站上？"; `deepseek-flash` answered in the tab in **3.1 s** ("HU7604 21:55 到达北京，¥640，在飞行网的机票查询页面上") while the agent kept working, and the question and answer reached the agent as information only. Then the user picked step 2 under **Steps** (the agent paused and the tab showed that step's screen), wrote "日期错了，我要的是 11月21日", and pressed **Went wrong here**: the agent went back, searched the 21st, and reported CA1832 at ¥540. Nothing was booked. **Mark on screen** freezes the real screen full screen for marking.
 
-| Side question answered while the agent works | Back to step 2 on the timeline | The agent redid the search for the 21st |
+| Side question answered while the agent works | Back to step 2 in the step history | The agent redid the search for the 21st |
 |---|---|---|
 | ![Task card, desktop view, and the side answer in the Questions section](docs/desktop-1-side-question.png) | ![Paused on step 2 with its screen and the Went wrong here button](docs/desktop-2-timeline-step.png) | ![Agent reply with CA1832 at 540 after going back](docs/desktop-4-rewound.png) |
 
@@ -169,8 +169,8 @@ Uniform sampling needs 6× the frames and 1.75× the input tokens to match chang
 | `read_audio` | Done, verified end to end with the real SenseVoice model (demo 2) and, on 0.3.0, with DeepSeek's speech recognition through the same speech service (`setup.sh --cloud-speech`, `setup.ps1 -CloudSpeech`), which needs no model download |
 | Co-canvas (shared browser, marks, pause/take over) | Done, verified end to end on DeepSeek through the real Web UI; Windows uses the built-in Edge |
 | Agent bridge (open and follow Claude Code / Codex / Gemini CLI sessions, share live as their native sessions, two-way memory) | Done, verified end to end on DeepSeek through the Web UI with the real Codex and Gemini CLIs; resuming in Claude Code not exercised (needs a signed-in Claude Code) |
-| Computer use + desktop co-canvas (desktop view, window-grounded marks, Mark on screen, task brief, side questions, timeline and going back) | Done, verified end to end on DeepSeek on a Linux X11 desktop; the Cua Driver runtime ships Windows binaries, Windows not yet fully exercised |
-| Subagents | Co-canvas marks, side answers and the timeline belong to the top-level conversation; a subagent's browser and desktop actions still wait while the user holds control. Memory stores and reflects on top-level turns only |
+| Computer use + desktop co-canvas (desktop view, window-grounded marks, Mark on screen, task brief, side questions, step history and going back) | Done, verified end to end on DeepSeek on a Linux X11 desktop; the Cua Driver runtime ships Windows binaries, Windows not yet fully exercised |
+| Subagents | Co-canvas marks, side answers and the step history belong to the top-level conversation; a subagent's browser and desktop actions still wait while the user holds control. Memory stores and reflects on top-level turns only |
 | Other model providers | Verified end to end through a custom OpenAI-compatible provider added in Settings → Models: `read_document` on a scanned PDF answered on that route |
 | Speech output | Not planned here: upstream 0.3.0 ships `text-to-speech` and `read-aloud` |
 
@@ -183,7 +183,7 @@ Uniform sampling needs 6× the frames and 1.75× the input tokens to match chang
 | `multimodal/media-core`, `multimodal/tool-read-document`, `multimodal/vision-bridge` | PDF and Office reading, `ask_image`, shared media plumbing |
 | `experimental/tool-read-audio`, `experimental/tool-read-video` | timestamped transcripts, change-ranked keyframes |
 | `memory/memory` | capped fact store, searchable past sessions, reflect pass |
-| `experimental/co-canvas`, `experimental/client-ui-co-canvas` | shared browser and desktop, marks, pause and take-over, side questions, timeline |
+| `experimental/co-canvas`, `experimental/client-ui-co-canvas` | shared browser and desktop, marks, pause and take-over, side questions, step history |
 | `experimental/agent-bridge`, `experimental/client-ui-agent-bridge` | Claude Code, Codex and Gemini CLI sessions and memory |
 
 Everything else in this repository outside `deepseek-harness/` is this project's as well. `git log --oneline -- deepseek-harness` lists the commits; the oldest is the unmodified import.

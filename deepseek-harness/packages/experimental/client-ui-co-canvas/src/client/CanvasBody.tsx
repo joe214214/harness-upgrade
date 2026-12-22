@@ -1,6 +1,6 @@
 /**
  * Live view of the shared browser or the desktop, with marking tools and control buttons, the task
- * brief, side questions, the timeline of the agent's actions, and the agent's open question.
+ * brief, side questions, the step history of the agent's actions, and the agent's open question.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -9,7 +9,7 @@ import type { CanvasControl, CanvasFrame, CanvasMark, CanvasRect, CanvasSurface,
 import type { CanvasInjected } from './face.ts'
 import { Answers } from './Answers.tsx'
 import { BriefCard } from './Brief.tsx'
-import { TimelineStrip } from './TimelineStrip.tsx'
+import { StepStrip } from './StepStrip.tsx'
 import type {} from './locales.ts'
 import css from './CanvasBody.module.css'
 
@@ -72,7 +72,7 @@ export function CanvasBody({
   const drafts = state?.drafts ?? []
   const pending = state?.pending ?? []
   const question = state?.question ?? null
-  const steps = state?.timeline ?? []
+  const steps = state?.steps ?? []
   const latestSurface = steps.at(-1)?.surface
   const shownStep = step === null ? undefined : steps.find(s => s.id === step)
   const report = (action: Promise<unknown>): void => {
@@ -127,7 +127,7 @@ export function CanvasBody({
     : control === 'human' && desktop ? t('control.humanDesktop') : t(`control.${control}`)
   const where = shownStep === undefined
     ? (!desktop && state !== null && state.url !== '' ? ` · ${state.title || state.url}` : '')
-    : ` · ${t('timeline.step', { n: String(shownStep.index) })}`
+    : ` · ${t('steps.step', { n: String(shownStep.index) })}`
   const canRewind = text.trim() !== '' || stepMarks.length > 0
 
   return <div className={css.body}>
@@ -165,8 +165,8 @@ export function CanvasBody({
         mark={(value) => { report(mark(value)) }} input={(value) => { report(input(value)) }} />
       : <Surface t={t} frame={past?.step === step ? past.frame : null} surface={shownStep?.surface ?? 'desktop'} glyphs={stepMarks} shape={shape}
         replay={false} failure={null} mark={(value) => { setStepMarks(marks => [...marks, value]) }} input={() => {}} />}
-    <TimelineStrip steps={steps} selected={step} select={(id) => { selectStep(id) }} t={t} />
-    {shownStep !== undefined && <div className={css.status}>{t('timeline.hint')}{shownStep.irreversible ? ` · ${t('timeline.irreversible')}` : ''}</div>}
+    <StepStrip steps={steps} selected={step} select={(id) => { selectStep(id) }} t={t} />
+    {shownStep !== undefined && <div className={css.status}>{t('steps.hint')}{shownStep.irreversible ? ` · ${t('steps.irreversible')}` : ''}</div>}
     {step === null && drafts.length > 0 && <div className={css.pending}>
       <div className={css.pendingTitle}>{t('drafts')}</div>
       <ol className={css.list}>
@@ -226,7 +226,7 @@ function LiveSurface(props: Omit<SurfaceProps, 'frame' | 'glyphs'> & {
   return <Surface {...props} frame={frame} glyphs={glyphs} />
 }
 
-/** One frame with marks drawn on it: the live view, or the screen after a timeline step. */
+/** One frame with marks drawn on it: the live view, or the screen after a recorded step. */
 function Surface({ t, frame, surface: kind, glyphs, shape, replay, failure, mark, input }: SurfaceProps): ReactNode {
   const [draft, setDraft] = useState<{ start: Point; end: Point } | null>(null)
   const surface = useRef<HTMLDivElement>(null)

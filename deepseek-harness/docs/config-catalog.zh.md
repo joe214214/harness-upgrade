@@ -1106,7 +1106,7 @@ export interface Config {
    * title or application, such as invisible full-screen overlays; empty ignores none.
    */
   ignoredWindows: string
-  /** Directory of the timeline's frames and of the panel's settings. */
+  /** Directory of the step history's frames and of the panel's settings. */
   dataDir: string
   /** Provider of the side-question model; empty uses the first provider with credentials that offers it. */
   askProvider: string
@@ -1116,10 +1116,10 @@ export interface Config {
   askMaxTokens: number
   /** Deadline of one side answer. */
   sideTimeoutMs: number
-  /** Most timeline steps kept; older frames are deleted. */
-  timelineMaxSteps: number
+  /** Most recorded steps kept; older frames are deleted. */
+  historyMaxSteps: number
   /** Wait after an action before its screen is recorded, so the screen has settled. */
-  timelineSettleMs: number
+  historySettleMs: number
   /** Actions between refreshes of the task brief's summary. */
   briefEverySteps: number
 }

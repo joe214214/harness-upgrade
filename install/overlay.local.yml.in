@@ -18,6 +18,6 @@
 #                                  the local model or DeepSeek's service (setup --cloud-speech) / 上面两个用的语音识别：本地模型或 DeepSeek 云端
 #   memory                         long-term memory / 长期记忆
 #   agent-bridge, ui-agent-bridge  Claude Code, Codex and Gemini CLI sessions and memory / Agent 互通
-#   co-canvas, ui-co-canvas        co-canvas: live view, marks, questions, timeline / 协同画布
+#   co-canvas, ui-co-canvas        co-canvas: live view, marks, questions, step history / 协同画布
 #   computer-use, computer-use-cua-driver-native   computer use / 电脑操作
 []

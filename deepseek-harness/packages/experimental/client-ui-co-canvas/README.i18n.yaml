@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-co-canvas/README.md
 /:
-  en: 4448eb23c2d4d6cb
-  zh: 9089ce7bebc3946a
+  en: edd3f8a7389259b8
+  zh: b27522dee7ddac7d
 /deepseek-ai-dsh-client-ui-co-canvas:
   en: bf35c767cfe20e8a
   zh: 84565595e3f77028
 /deepseek-ai-dsh-client-ui-co-canvas/summary:
-  en: 06825902a9de3170
-  zh: a2479907f42157ba
+  en: f4888fffbca37d48
+  zh: 053f0591c15fc6a5
 /deepseek-ai-dsh-client-ui-co-canvas/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,8 +18,8 @@
   en: 0cb269fbaad80b0c
   zh: e3191356cb402944
 /deepseek-ai-dsh-client-ui-co-canvas/understand-the-implementation:
-  en: b3fa55194218e0aa
-  zh: 6d857644590b7340
+  en: 77684c9f73a78bda
+  zh: 9658946c21d2c7e3
 /deepseek-ai-dsh-client-ui-co-canvas/further-exploration:
   en: 20e8d183305fb06b
   zh: 2592f648e81a6fed
