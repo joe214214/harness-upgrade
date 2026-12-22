@@ -25,6 +25,10 @@ DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Ou
 | Operate the desktop (computer use) while the user watches, marks windows, or marks the frozen screen | co-canvas `desktop` + official `dsh-experimental-computer-use-cua-driver-native` | `cua_driver_native__*` |
 | Ask about what's on screen without stopping the agent: a light model you choose answers in seconds from a task brief recorded while the agent works | co-canvas **Ask** | — |
 | Go back to any earlier step of the agent's work, mark what went wrong, and send it back there | co-canvas **Steps** | — |
+| See where an action that cannot be undone will land before it runs, and allow it, decline it, or point somewhere else | co-canvas confirmation | — |
+| Allow desktop applications one by one; terminals and shells are never operated | co-canvas application access | — |
+| See the agent's plan, strike a step out or write on it | co-canvas **Plan** | `share_plan` |
+| Look closer at small text | co-canvas | `zoom_screen` |
 | Open a Claude Code, Codex, or Gemini CLI session here and follow it live; share this conversation as their native session; share memory both ways | `dsh-agent-bridge` + Web tab | `external_sessions`, `open_external_session`, `share_session`, `external_memory` |
 | (shared) command runner, cache, windows, image commits | `dsh-media-core` | — |
 
@@ -117,6 +121,10 @@ The model menu under the message box picks the model for the conversation. **Man
 | ![Agent question and the user's box around Plan B's Submit](docs/co-canvas-1-question-marked.png) | ![Agent re-planned to Plan B after the user's mark](docs/co-canvas-4-correction-done.png) |
 
 
+**Co-canvas · Show me before you do it.** Other computer-use agents ask "may I click Submit?" in words, or ask nothing. Here an action that may not be undoable waits, and the live view shows a box where it will land. A real run on the DeepSeek API through the Web UI: asked to show its plan and submit Plan A on a page with two identical "Submit order" buttons, the agent shared a three-step plan, which the tab lists with a strike-out control on each step, and was then held at `browser_click target="#a"` with Plan A's button boxed. **Allow** ran it; the page showed "Submitted plan A". Marking the other button instead refuses the click and hands the agent the mark. Nothing is held while nobody has the tab open, so headless runs never wait for nobody.
+
+![The agent's click on Plan A's Submit order button is held; the live view boxes the button and the tab offers Decline and Allow](docs/co-canvas-confirm.png)
+
 **1 · Fix a bug from a screen recording.** [`demos/1-video-bug`](demos/1-video-bug/shop) holds a tiny web shop and a 10-second Playwright recording in which Checkout throws. The agent watches the video, reads the error off the frame (`TypeError … reading 'price' (cart.js:11)`), finds the off-by-one loop, fixes it, and verifies the fix with Node. Change-ranked sampling picks 5 frames — one per UI change — and the last one is the error banner.
 
 **2 · Meeting minutes from a recording.** [`demos/2-meeting/meeting.mp3`](demos/2-meeting/meeting.mp3) is a 58-second two-voice meeting synthesized with espeak-ng. `read_audio` transcribes it with the local SenseVoice model (downloaded and loaded on first use through the speech seam's preparation), and the agent writes [minutes](demos/2-meeting/meeting-minutes.example.md) with decisions, action items and open questions, each with a timestamp. It recovered the `/v1/relay` prefix, 120 requests per minute, the dead-letter queue after three attempts and the Friday deadline; robotic speech garbled the path's last segment and the owner's name, and the minutes flag both as low-confidence instead of guessing.
@@ -190,6 +198,8 @@ Uniform sampling needs 6× the frames and 1.75× the input tokens to match chang
 | `read_audio` | Done, verified end to end with the real SenseVoice model (demo 2) and, on 0.3.0, with DeepSeek's speech recognition through the same speech service (`setup.sh --cloud-speech`, `setup.ps1 -CloudSpeech`), which needs no model download |
 | Co-canvas (shared browser, marks, pause/take over) | Done, verified end to end on DeepSeek through the real Web UI; Windows uses the built-in Edge |
 | Agent bridge (open and follow Claude Code / Codex / Gemini CLI sessions, share live as their native sessions, two-way memory) | Done, verified end to end on DeepSeek through the Web UI with the real Codex and Gemini CLIs; resuming in Claude Code not exercised (needs a signed-in Claude Code) |
+| Confirmation with the target shown, plan, zoom, glance state | Done; the confirmation and plan verified end to end on DeepSeek through the Web UI in one run, the rest by unit tests |
+| Per-application access for desktop actions | Done, unit-tested with a scripted desktop tool; not exercised against a real desktop |
 | Computer use + desktop co-canvas (desktop view, window-grounded marks, Mark on screen, task brief, side questions, step history and going back) | Done, verified end to end on DeepSeek on a Linux X11 desktop; the Cua Driver runtime ships Windows binaries, Windows not yet fully exercised |
 | Subagents | Co-canvas marks, side answers and the step history belong to the top-level conversation; a subagent's browser and desktop actions still wait while the user holds control. Memory stores and reflects on top-level turns only |
 | Other model providers | Verified end to end through a custom OpenAI-compatible provider added in Settings → Models: `read_document` on a scanned PDF answered on that route |

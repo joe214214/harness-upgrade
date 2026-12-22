@@ -56,7 +56,7 @@
 .item[data-current='true'] > .itemText { font-weight: 600; }
 .apps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .app { display: inline-flex; align-items: center; gap: 2px; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-xxs-12); }
-.attention { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-label-tertiary); vertical-align: middle; }
+.attention { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-label-tertiary); vertical-align: middle; }
 .attention[data-attention='needs-you'] { background: var(--dsw-alias-state-error-primary); }
 .attention[data-attention='working'] { background: var(--dsw-alias-state-business-primary); }
 .attention[data-attention='failed'] { background: var(--dsw-alias-state-error-primary); }
