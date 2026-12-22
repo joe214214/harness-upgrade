@@ -15,8 +15,8 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-co-canvas/use-this-package:
-  en: f186a0745f47d8a3
-  zh: 37a3f6a26e07ff93
+  en: 7c84336cf8c00c5a
+  zh: a4ddf5a5f23e3ab8
 /deepseek-ai-dsh-co-canvas/understand-the-implementation:
   en: a8ea90f5f789672c
   zh: 4ed0861911abaf5d
@@ -47,12 +47,15 @@
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/step-history-and-going-back:
   en: df704b2c095eca81
   zh: db04c26ea5ac0405
+/deepseek-ai-dsh-co-canvas/understand-the-implementation/decisions-the-user-makes:
+  en: 75fda60a47b84275
+  zh: 59c4394b1f246baf
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/subagents:
   en: e32b94242495ce43
   zh: 461a93e04919e4fd
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/source-map:
-  en: e622e28fa4d61305
-  zh: f4c774866e89cc0c
+  en: 5049d2a3cbe92180
+  zh: 2faceb02fdd91ae9
 /deepseek-ai-dsh-co-canvas/further-exploration:
   en: ac3c50ab35940b21
   zh: 9ef1a832b78b46f4
@@ -78,8 +81,8 @@
   en: e4c7376d4f29dbd5
   zh: 6b7a9eaf69c9ea53
 /deepseek-ai-dsh-co-canvas/model-experience/tool-schema/what-the-model-sees:
-  en: 18a1fe294f5aebc8
-  zh: 9af8a03c5fb2f7f6
+  en: e24a1992bc7e6fc7
+  zh: cb41c7380c13d436
 /deepseek-ai-dsh-co-canvas/model-experience/tool-schema/token-effect:
   en: 97cce067584eadff
   zh: a16550a49fe07f17
@@ -98,6 +101,30 @@
 /deepseek-ai-dsh-co-canvas/model-experience/tool-result/kv-cache-effect:
   en: 45c20995b8ace59a
   zh: 1f3ec855e32869e5
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions:
+  en: 43593cf6b1f889c9
+  zh: 0678fb0a1ca8541a
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/what-the-model-sees:
+  en: bce1d8659a92e75f
+  zh: 7cf3f8910124c492
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/what-the-model-sees/verbatim-declined-action:
+  en: 13400694eae12bc6
+  zh: f3dc7a21c6eeaa99
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/what-the-model-sees/verbatim-blocked-application:
+  en: 2ccf5545ad2e9a58
+  zh: 1729f9ac48e08a79
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/what-the-model-sees/verbatim-unasked-application:
+  en: ef95fae206283533
+  zh: 0a04d07d779b571b
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/what-the-model-sees/example-plan-change:
+  en: 517f31616aee685c
+  zh: 50bb6624c193e8e3
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/token-effect:
+  en: cf8edc89b4bd245c
+  zh: 07b7814a04a1d751
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/kv-cache-effect:
+  en: 24d7e087c860f29e
+  zh: dece9a7be3860ba7
 /deepseek-ai-dsh-co-canvas/model-experience/refused-browser-action:
   en: 0bae1e6c1062d0b2
   zh: 15898508e4defc2f
@@ -177,8 +204,8 @@
   en: aa6384b12232a60a
   zh: e0d55000e3173f3e
 /deepseek-ai-dsh-co-canvas/known-limitations-and-deferred-work:
-  en: 783db9587f6790b7
-  zh: 7d522f8e69d939f6
+  en: 3095c77dba3569bf
+  zh: acaa57b2c0742d0a
 /deepseek-ai-dsh-co-canvas/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 9c6918ce849f6c93

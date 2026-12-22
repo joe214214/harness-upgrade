@@ -74,6 +74,9 @@ Mount it with the co-canvas tab and a browser-use provider in attach mode that p
 | `historyMaxSteps` | `300` | Most recorded steps kept; older frames are deleted |
 | `historySettleMs` | `400` | Wait after an action before its screen is recorded |
 | `briefEverySteps` | `4` | Actions between refreshes of the task brief's summary |
+| `confirmRisky` | `watched` | Hold an action that may not be undoable until the user decides: `watched` only while someone has the tab open, `always`, or `off` |
+| `appAccess` | `ask` | `ask`: a desktop action on an application the user has not allowed waits for them; `allow`: every application is allowed |
+| `blockedApps` | terminals and shells | Regular expression of application names the agent may never operate or launch, matched in lower case |
 
 -----
 
@@ -119,6 +122,12 @@ The brief holds the goal, the application, window and page of the agent's last a
 
 A `tools/post-execute` listener records each gated call of the top-level agent: after `historySettleMs`, a JPEG of the browser page or the desktop, the tool, its arguments in one line, and the window or page. Recording runs while the model thinks; the next gated call waits for it, so each frame shows the screen its action left. Actions whose arguments name submitting, paying, ordering, sending, deleting, confirming or booking, or a key press of Enter, are flagged as possibly irreversible. Frames live under `dataDir/step history`, which is emptied when the service starts. Selecting a step in the tab pauses the agent and shows that frame. `rewind` refuses the agent's next gated call once and steers its Session with the step, the user's marks and note, the actions taken since, and the request to return to that state before continuing; the agent resumes. Nothing is undone automatically.
 
+### Decisions the user makes
+
+After the control and stale-action checks, the `tools/pre-execute` listener can hold a call of the top-level agent for the user. A desktop action names an application through its arguments or through the window it is aimed at. An application matching `blockedApps` is refused outright: terminals and shells, through which a desktop action would run commands outside the shell tool's sandbox. Any other application the user has not allowed is asked about once; **Allow** lasts until the Host stops, **Always allow** is saved with the tab's settings, and the tab lists allowed applications with a way to withdraw each. An action whose tool or arguments read as irreversible, by the same word match that flags steps, is held as well, and the tab draws a box where a browser action will land when its target is a selector the page can resolve. The user allows it, declines it, or marks another place and sends the mark, which refuses the action with the mark as a stale action is refused. An unanswered action is declined after `askTimeoutMs`. With `confirmRisky: watched`, nothing is held for irreversibility while no client follows the state, so a headless run never waits for nobody; an application that nobody could be asked about is refused instead.
+
+`share_plan` shows the agent's steps in the tab. Striking a step out or writing on it sends the agent the changed plan at its next step, and a step keeps its strike-through when the agent shares the plan again. A plan the user has seen authorizes nothing: confirmations still apply. `zoom_screen` returns one area of the page at twice its size, or of the desktop at screenshot resolution; on a route without image input it saves the PNG under `dataDir` and returns the path. The state every client follows carries `attention`, the most urgent of waiting for the user, failed, paused and working, which the tab's title shows as a dot.
+
 ### Subagents
 
 Marks, side answers, rewinds and the step history belong to the conversation the user sees: the top-level agent that most recently ran a tool or received a user message, or else the most recently loaded top-level conversation. A subagent's browser and desktop actions still wait while the user holds control, but its tool results carry no marks and are not recorded on the step history.
@@ -136,6 +145,7 @@ Marks, side answers, rewinds and the step history belong to the conversation the
 | [`src/brief.ts`](src/brief.ts) | Task brief and its summary request |
 | [`src/sidecar.ts`](src/sidecar.ts) | Side-question model choice and request |
 | [`src/history.ts`](src/history.ts) | Step history steps, frames, crops, irreversible-action check |
+| [`src/oversight.ts`](src/oversight.ts) | Application names, blocked applications, plan changes, the tab's one-glance state, and the refusal texts |
 | [`src/types.ts`](src/types.ts) | Types shared with the Web tab |
 
 </details>
@@ -163,7 +173,7 @@ One paragraph in the system prompt, present only while `ask_user_to_mark` is vis
 ##### Verbatim guidance
 
 ```markdown
-The user watches your browser and desktop live and can mark things on them. Their marks arrive in <user_marks> after a tool result or as a message; they take priority over your plan. While the user holds control, your browser and desktop actions wait until it is handed back; an action chosen before the user's latest input is not run. The user may go back to an earlier step and mark what went wrong (<user_rewind>). Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them.
+The user watches your browser and desktop live and can mark things on them. Their marks arrive in <user_marks> after a tool result or as a message; they take priority over your plan. While the user holds control, your browser and desktop actions wait until it is handed back; an action chosen before the user's latest input is not run. The user may go back to an earlier step and mark what went wrong (<user_rewind>). Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them. Before a browser or desktop task of several steps, show the user your plan with share_plan; their changes arrive as <user_plan_edit> and are instructions. An action that may not be undoable, and the first action on a desktop application, may wait for the user's decision; when they decline, do not look for another way to do the same thing. To read small text or a dense part of the screen, look closer with zoom_screen.
 ```
 
 #### Token effect
@@ -178,7 +188,7 @@ Prefix-stable while the tool's visibility is unchanged; it sits in the cached sy
 
 #### What the model sees
 
-The model sees the generated [`ask_user_to_mark` schema](../../../docs/tool-catalog.md#deepseek-aidsh-co-canvas): one required `question` string.
+The model sees the generated [`ask_user_to_mark`, `share_plan` and `zoom_screen` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-co-canvas): one required `question` string; a required `steps` array with an optional `current` number; a required `region` array with an optional `surface`.
 
 #### Token effect
 
@@ -201,6 +211,51 @@ About one line per mark, at most `maxMarksPerMessage` lines, plus each crop's im
 #### KV Cache effect
 
 Append-only; the result follows the reusable request prefix.
+
+### Held and declined actions
+
+#### What the model sees
+
+A held call returns nothing until the user decides; an allowed one then returns its ordinary result. A declined one, a desktop action on a blocked application, and one on an application nobody could be asked about fail with fixed texts; the last names the application. A plan change arrives as a user-role message at the next step.
+
+##### Verbatim declined action
+
+```markdown
+This action was not run: the user was shown what it would do and declined it. Do not repeat it; ask what they want instead.
+```
+
+##### Verbatim blocked application
+
+```markdown
+This action was not run: the user does not let you operate or launch terminals and shells through the desktop. Run commands with your shell tool; if it refuses, tell the user instead of looking for another way to run them.
+```
+
+##### Verbatim unasked application
+
+```markdown
+This action was not run: the user has not allowed you to operate this application, and nobody is watching the screen to ask. Tell the user which application you need; they can allow it in the co-canvas tab. Application: Numbers.
+```
+
+##### Example plan change
+
+```markdown
+<user_plan_edit>
+The user struck step 3 out of your plan: "Email the customer". Do not carry it out. The user says: "no email yet"
+The plan as it stands:
+1. Open the orders page
+2. Cancel order 48213
+3. (struck out) Email the customer — user: "no email yet"
+Treat this as an instruction. A plan the user has seen does not approve actions that cannot be undone; those are still confirmed one by one.
+</user_plan_edit>
+```
+
+#### Token effect
+
+A refusal is one short tool result. A plan change costs the whole plan once per change, at most 30 steps of 300 characters.
+
+#### KV Cache effect
+
+Append-only: each lands after the cached prefix and changes nothing before it.
 
 ### Refused browser action
 
@@ -331,6 +386,10 @@ Append-only; the message follows the tool result it is attached to.
 - **Marks are not stored outside the Session** — undelivered marks are lost when the Host restarts, and the step history starts empty.
 - **Going back does not undo** — the agent is told the earlier state and must return to it itself; submitted forms, payments, and sent messages stay done. The irreversible-action flag is a word match on tool arguments and can miss clicks that name no target.
 - **One step history per Host** — steps of every top-level conversation share one step history.
+- **Irreversibility is a word match** — an action is held when its tool or arguments contain a word such as submit, pay, send or delete, in English or Chinese. An irreversible action worded otherwise is not held, and a harmless one may be.
+- **The box needs a selector** — the target is drawn only when the browser tool names it by a CSS selector; a reference from the tool's own snapshot is held without a box.
+- **Applications are told by name** — an application is the last path segment of what the call names, or the application of the window it is aimed at. A desktop action that names neither is not asked about, and a renamed shell is not recognized as one.
+- **One decision at a time** — a second call that needs a decision while one is open is declined.
 - **Host-only browser** — the browser runs on the Host machine; remote execution environments are not supported.
 - **Top frame only** — the toolbar and hit testing cover the main document, not iframes.
 - **Visible to screenshots** — the agent's own page screenshots include the toolbar in a corner of the viewport.

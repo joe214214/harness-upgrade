@@ -759,6 +759,22 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the current state, then each change.',
       },
       {
+        signature: '@Remote decide(id: string, decision: CanvasDecision): void',
+        description: 'Decide a held action: run it, run it and remember the application, or decline it.',
+        parameters: [{ name: 'id', description: 'the confirmation being answered.' }, { name: 'decision', description: 'the user\'s decision.' }],
+      },
+      {
+        signature: '@Remote async revokeApp(app: string): Promise<void>',
+        description: 'Withdraw an application the user allowed; the agent\'s next action on it asks again.',
+        parameters: [{ name: 'app', description: 'the application\'s name as listed.' }],
+      },
+      {
+        signature: '@Remote editPlan(index: number, removed: boolean, note: string): void',
+        description: 'Strike a step out of the agent\'s plan, restore it, or write on it. The agent is told at its next step.',
+        parameters: [{ name: 'index', description: '0-based step.' }, { name: 'removed', description: 'whether the step is struck out.' }, { name: 'note', description: 'what the user writes on the step; empty clears it.' }],
+        throws: ['RemoteError when the plan has no such step.'],
+      },
+      {
         signature: '@Remote({ mode: \'stream\' }) frames(signal: AbortSignal): AsyncIterable<CanvasFrame>',
         description: 'Stream JPEG frames of the active page.',
         parameters: [{ name: 'signal', description: 'Client observation lifetime.' }],
@@ -8145,8 +8161,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CachedSnapshotOptions {\n    readonly acceptLowerFormatVersion?: boolean;\n}',
   },
   {
+    name: 'CanvasAttention',
+    declaration: 'export type CanvasAttention = \'idle\' | \'working\' | \'paused\' | \'needs-you\' | \'failed\';',
+  },
+  {
+    name: 'CanvasConfirmation',
+    declaration: 'export interface CanvasConfirmation {\n    readonly id: string;\n    readonly kind: \'irreversible\' | \'app\';\n    readonly surface: CanvasSurface;\n    readonly tool: string;\n    readonly action: string;\n    readonly rect?: CanvasRect;\n    readonly app?: string;\n}',
+  },
+  {
     name: 'CanvasControl',
     declaration: 'export type CanvasControl = \'agent\' | \'paused\' | \'human\';',
+  },
+  {
+    name: 'CanvasDecision',
+    declaration: 'export type CanvasDecision = \'allow\' | \'always\' | \'deny\';',
   },
   {
     name: 'CanvasFrame',
@@ -8161,6 +8189,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CanvasMark extends MarkInput {\n    readonly surface: CanvasSurface;\n    readonly id: string;\n    readonly url: string;\n    readonly title: string;\n    readonly at: number;\n    readonly target?: MarkTarget;\n    readonly window?: DesktopWindow;\n}',
   },
   {
+    name: 'CanvasPlan',
+    declaration: 'export interface CanvasPlan {\n    readonly steps: readonly CanvasPlanStep[];\n    readonly current?: number;\n}',
+  },
+  {
+    name: 'CanvasPlanStep',
+    declaration: 'export interface CanvasPlanStep {\n    readonly text: string;\n    readonly removed: boolean;\n    readonly note?: string;\n}',
+  },
+  {
     name: 'CanvasQuestion',
     declaration: 'export interface CanvasQuestion {\n    readonly id: string;\n    readonly text: string;\n}',
   },
@@ -8170,7 +8206,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CanvasState',
-    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly steps: readonly CanvasStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n}',
+    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly steps: readonly CanvasStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n    readonly confirmation: CanvasConfirmation | null;\n    readonly plan: CanvasPlan | null;\n    readonly apps: readonly string[];\n    readonly attention: CanvasAttention;\n}',
   },
   {
     name: 'CanvasStep',
@@ -13026,7 +13062,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SharedBrowser',
-    declaration: 'export class SharedBrowser {\n    onToolbar: ((page: Page, message: OverlayMessage) => void) | undefined;\n    constructor(private readonly options: SharedBrowserOptions);\n    get endpoint(): string;\n    async start(): Promise<void>;\n    async close(): Promise<void>;\n    subscribe(listener: () => void): () => void;\n    get page(): Page | undefined;\n    async describe(target?: Page): Promise<{\n        url: string;\n        title: string;\n    }>;\n    async *frames(signal: AbortSignal): AsyncIterable<CanvasFrame>;\n    async capture(page: Page | undefined, shape: MarkShape, rect: CanvasRect, focus: {\n        x: number;\n        y: number;\n    }, margin: number | undefined): Promise<Capture>;\n    pushToolbarState(stateOf: (url: string) => OverlayState): void;\n    pushToolbarStateTo(page: Page, state: OverlayState): void;\n    async input(input: CanvasInput): Promise<void>;\n    viewport(): {\n        width: number;\n        height: number;\n    };\n}',
+    declaration: 'export class SharedBrowser {\n    onToolbar: ((page: Page, message: OverlayMessage) => void) | undefined;\n    constructor(private readonly options: SharedBrowserOptions);\n    get endpoint(): string;\n    async start(): Promise<void>;\n    async close(): Promise<void>;\n    subscribe(listener: () => void): () => void;\n    get page(): Page | undefined;\n    async describe(target?: Page): Promise<{\n        url: string;\n        title: string;\n    }>;\n    async locate(target: string): Promise<CanvasRect | undefined>;\n    async zoom(rect: CanvasRect): Promise<Buffer | undefined>;\n    async *frames(signal: AbortSignal): AsyncIterable<CanvasFrame>;\n    async capture(page: Page | undefined, shape: MarkShape, rect: CanvasRect, focus: {\n        x: number;\n        y: number;\n    }, margin: number | undefined): Promise<Capture>;\n    pushToolbarState(stateOf: (url: string) => OverlayState): void;\n    pushToolbarStateTo(page: Page, state: OverlayState): void;\n    async input(input: CanvasInput): Promise<void>;\n    viewport(): {\n        width: number;\n        height: number;\n    };\n}',
   },
   {
     name: 'SharedBrowserOptions',

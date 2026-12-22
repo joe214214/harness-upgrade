@@ -26,7 +26,10 @@ import type { UserMessage } from '@deepseek-ai/dsh-session'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { chromium } from 'playwright-core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import CoCanvas, { REWOUND, SIDE_SYSTEM, SharedBrowser, describeTarget, marksMessage } from '../src/index.ts'
+import sharp from 'sharp'
+import CoCanvas, {
+  APP_BLOCKED, APP_UNASKED, DECLINED, REWOUND, SIDE_SYSTEM, SharedBrowser, actionApp, attentionOf, describeTarget, marksMessage, mergePlan, newPlan,
+} from '../src/index.ts'
 import type { CanvasFrame, CanvasMark, CanvasState } from '../src/types.ts'
 import type { Page } from 'playwright-core'
 
@@ -70,6 +73,27 @@ describe('model-facing text', () => {
     expect(text).toContain('operated the browser or desktop themselves')
     expect(text).toContain('(1 older marks omitted)')
     expect(text).toContain('2. point at (10, 20)')
+  })
+})
+
+describe('oversight', () => {
+  it('names the application of a desktop action from the call or from the window it is aimed at', () => {
+    expect(actionApp('launch_app', { app: '/Applications/Numbers.app/' }, undefined)).toBe('Numbers')
+    expect(actionApp('launch_app', { path: 'C:\\Program Files\\Paint\\mspaint.exe' }, undefined)).toBe('mspaint')
+    expect(actionApp('click', { pid: 42 }, 'Notepad')).toBe('Notepad')
+    expect(actionApp('click', {}, undefined)).toBeUndefined()
+  })
+
+  it('keeps what the user struck out when the agent shares its plan again, and shows the most urgent state', () => {
+    const first = newPlan(['a', ' ', 'b'], 1)
+    expect(first.steps.map(s => s.text)).toEqual(['a', 'b'])
+    const edited = { ...first, steps: [first.steps[0]!, { text: 'b', removed: true, note: 'skip' }] }
+    expect(mergePlan(edited, newPlan(['a', 'b', 'c'])).steps).toEqual([{ text: 'a', removed: false }, { text: 'b', removed: true, note: 'skip' }, { text: 'c', removed: false }])
+    expect(attentionOf({ failed: true, waiting: true, held: true, busy: true })).toBe('needs-you')
+    expect(attentionOf({ failed: true, waiting: false, held: true, busy: true })).toBe('failed')
+    expect(attentionOf({ failed: false, waiting: false, held: true, busy: true })).toBe('paused')
+    expect(attentionOf({ failed: false, waiting: false, held: false, busy: true })).toBe('working')
+    expect(attentionOf({ failed: false, waiting: false, held: false, busy: false })).toBe('idle')
   })
 })
 
@@ -559,6 +583,134 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
   it('refuses to rewind before any agent has used co-canvas or to a step no longer kept', async () => {
     const { canvas } = await setup()
     await expect(canvas.rewind('gone', [], '')).rejects.toThrow('no longer kept')
+  }, 60_000)
+  /** Follow the state as an open tab does, until the test ends. */
+  function watch(canvas: CoCanvas): () => CanvasState | undefined {
+    const controller = new AbortController()
+    onTestFinished(() => { controller.abort() })
+    let latest: CanvasState | undefined
+    void (async () => { for await (const state of canvas.follow(controller.signal)) latest = state })().catch(() => {})
+    return () => latest
+  }
+  const until = async <T>(read: () => T | undefined | null | false): Promise<T> => vi.waitFor(() => {
+    const value = read()
+    if (value === undefined || value === null || value === false) throw new Error('not yet')
+    return value
+  }, { timeout: 10_000 })
+
+  it('holds an action that may not be undoable, shows where it lands, and runs it only when the user allows it', async () => {
+    const { ctx, canvas, clicks, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const state = watch(canvas)
+    await until(() => state())
+    const running = call('browser_click', { element: 'Submit order button', target: '#a' }, agent)
+    const held = await until(() => state()?.confirmation)
+    expect(held).toMatchObject({ kind: 'irreversible', surface: 'browser', tool: 'browser_click' })
+    const box = (await canvas.browser.page!.locator('#a').boundingBox())!
+    expect(held.rect).toMatchObject({ x: box.x, y: box.y, width: box.width, height: box.height })
+    expect(state()?.attention).toBe('needs-you')
+    expect(clicks).toHaveLength(0)
+    canvas.decide(held.id, 'allow')
+    expect((await running).isError).toBe(false)
+    expect(clicks).toHaveLength(1)
+    // An action that reads as reversible is not held, and a snapshot reference shows no box.
+    expect((await call('browser_click', { element: 'Next page link', target: 'e7' }, agent)).isError).toBe(false)
+    const second = call('browser_click', { element: 'Delete report', target: 'e9' }, agent)
+    const noBox = await until(() => state()?.confirmation)
+    expect(noBox.rect).toBeUndefined()
+    canvas.decide(noBox.id, 'deny')
+    const declined = await second
+    expect(declined.isError).toBe(true)
+    expect(reason(declined)).toBe(`Error: ${DECLINED}`)
+    expect(clicks).toHaveLength(2)
+  }, 60_000)
+
+  it('refuses a held action with the marks when the user answers by marking another target', async () => {
+    const { ctx, canvas, clicks, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const state = watch(canvas)
+    await until(() => state())
+    const running = call('browser_click', { element: 'Submit', target: '#a' }, agent)
+    await until(() => state()?.confirmation)
+    const other = (await canvas.browser.page!.locator('button').nth(2).boundingBox())!
+    await canvas.mark({ shape: 'box', rect: { x: other.x - 4, y: other.y - 4, width: other.width + 8, height: other.height + 8 } })
+    await canvas.send('this one')
+    const refused = await running
+    expect(refused.isError).toBe(true)
+    expect(reason(refused)).toContain('button "Submit" (2nd of 2 button elements with this text)')
+    expect(clicks).toHaveLength(0)
+    await until(() => state()?.confirmation === null)
+  }, 60_000)
+
+  it('does not hold anything while nobody has the tab open', async () => {
+    const { ctx, clicks, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    expect((await call('browser_click', { element: 'Submit order button', target: '#a' }, agent)).isError).toBe(false)
+    expect(clicks).toHaveLength(1)
+  }, 60_000)
+
+  it('never lets a desktop action reach a terminal or shell, and asks before the first action on any other application', async () => {
+    const { ctx, canvas, clicks, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    ctx.tools.register(defineTool({
+      name: 'cua_driver_native__launch_app', description: 'test launch', parameters: { app: { type: 'string', required: true } },
+      output: { schema: { type: 'object', additionalProperties: false, properties: {} }, render: () => [{ type: 'text', text: 'launched' }] },
+      execute: () => { clicks.push(Date.now()); return Promise.resolve({}) },
+    }))
+    for (const app of ['bash', '/bin/zsh', 'Terminal.app', 'C:\\Windows\\System32\\cmd.exe', 'PowerShell']) {
+      const shell = await call('cua_driver_native__launch_app', { app }, agent)
+      expect(shell.isError).toBe(true)
+      expect(reason(shell)).toBe(`Error: ${APP_BLOCKED}`)
+    }
+    // Nobody is watching: an application that was never allowed is refused, and the refusal names it.
+    const unasked = await call('cua_driver_native__launch_app', { app: 'Numbers.app' }, agent)
+    expect(reason(unasked)).toBe(`Error: ${APP_UNASKED} Application: Numbers.`)
+    expect(clicks).toHaveLength(0)
+    const state = watch(canvas)
+    await until(() => state())
+    const running = call('cua_driver_native__launch_app', { app: 'Numbers.app' }, agent)
+    const held = await until(() => state()?.confirmation)
+    expect(held).toMatchObject({ kind: 'app', surface: 'desktop', app: 'Numbers' })
+    canvas.decide(held.id, 'always')
+    expect((await running).isError).toBe(false)
+    expect(await until(() => state()?.apps.includes('Numbers') && state()?.apps)).toEqual(['Numbers'])
+    // Allowed now: the next action on it runs unasked, until the user withdraws it.
+    expect((await call('cua_driver_native__launch_app', { app: 'Numbers' }, agent)).isError).toBe(false)
+    expect(clicks).toHaveLength(2)
+    await canvas.revokeApp('Numbers')
+    const again = call('cua_driver_native__launch_app', { app: 'Numbers' }, agent)
+    const asked = await until(() => state()?.confirmation)
+    canvas.decide(asked.id, 'deny')
+    expect(reason(await again)).toBe(`Error: ${DECLINED}`)
+  }, 60_000)
+
+  it('shows the agent\'s plan, tells it what the user struck out, and keeps the strike when the plan is shared again', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent, sent } = steeredAgent(ctx)
+    const shared = await call('share_plan', { steps: ['Open the orders page', 'Cancel order 48213', 'Email the customer'], current: 1 }, agent)
+    expect(reason(shared)).toContain('The user sees this plan')
+    canvas.editPlan(2, true, 'no email yet')
+    const state = await settled(canvas, s => s.plan?.steps[2]?.removed === true)
+    expect(state.plan).toMatchObject({ current: 1, steps: [{ removed: false }, { removed: false }, { text: 'Email the customer', removed: true, note: 'no email yet' }] })
+    const told = sent.at(-1)!.content.map(b => (b.type === 'text' ? b.text : '')).join('')
+    expect(told).toContain('The user struck step 3 out of your plan: "Email the customer". Do not carry it out. The user says: "no email yet"')
+    expect(told).toContain('does not approve actions that cannot be undone')
+    const again = await call('share_plan', { steps: ['Open the orders page', 'Cancel order 48213', 'Email the customer', 'Close the tab'], current: 2 }, agent)
+    expect(reason(again)).toContain('The user already struck out step 3')
+    expect((await settled(canvas, s => s.plan?.steps.length === 4)).plan?.steps[2]).toMatchObject({ removed: true })
+    expect(() => { canvas.editPlan(9, true, '') }).toThrow('The plan has no such step')
+  }, 60_000)
+
+  it('returns an enlarged area of the page, or a file where the model takes no images', async () => {
+    const { ctx, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const zoomed = await call('zoom_screen', { region: [0, 0, 200, 100] }, agent)
+    expect(zoomed.isError).toBe(false)
+    const file = /saved to (\S+\.png)/u.exec(reason(zoomed))?.[1]
+    expect(file).toBeDefined()
+    const meta = await sharp(file!).metadata()
+    expect([meta.width, meta.height]).toEqual([400, 200])
+    expect((await call('zoom_screen', { region: [10, 10, 11, 11] }, agent)).isError).toBe(true)
   }, 60_000)
 })
 

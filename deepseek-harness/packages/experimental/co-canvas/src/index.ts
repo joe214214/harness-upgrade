@@ -4,7 +4,9 @@
  * grounded to the element or window under each mark; the agent can also ask the
  * user to mark something with `ask_user_to_mark`. Side questions about the screen
  * are answered by a light model from a task brief, and every browser or desktop
- * action is kept on a step history the user can go back to.
+ * action is kept on a step history the user can go back to. An action that may not be
+ * undoable waits for the user with its target shown, desktop applications are allowed one
+ * by one, and the agent's plan is shown for the user to change.
  * @module @deepseek-ai/dsh-co-canvas
  */
 
@@ -37,9 +39,11 @@ import { describeMark, marksMessage } from './marks.ts'
 import { BRIEF_SYSTEM, TaskBriefTracker, parseBriefSummary } from './brief.ts'
 import { StepHistory, describeArgs } from './history.ts'
 import { askSide, listChoices, resolveChoice } from './sidecar.ts'
+import { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, attentionOf, mergePlan, newPlan, planEditMessage } from './oversight.ts'
+import { looksIrreversible } from './history.ts'
 import type { SideModels } from './sidecar.ts'
 import type {
-  CanvasControl, CanvasFrame, CanvasInput, CanvasMark, CanvasQuestion, CanvasState, CanvasSurface, DesktopWindow, MarkInput, ModelChoice,
+  CanvasConfirmation, CanvasControl, CanvasDecision, CanvasFrame, CanvasInput, CanvasMark, CanvasPlan, CanvasQuestion, CanvasState, CanvasSurface, DesktopWindow, MarkInput, ModelChoice,
   ScreenMarkOutcome, SideAnswer, CanvasStep,
 } from './types.ts'
 
@@ -50,6 +54,7 @@ export type { BriefAction, BriefSummarizer } from './brief.ts'
 export { StepHistory, cropFrame, describeArgs, looksIrreversible } from './history.ts'
 export type { StepInput } from './history.ts'
 export { SIDE_SYSTEM, askSide, listChoices, resolveChoice } from './sidecar.ts'
+export { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, appName, attentionOf, mergePlan, newPlan, planEditMessage } from './oversight.ts'
 export type { SideModels, SideRequest } from './sidecar.ts'
 export { SharedDesktop, actionWindow, markSvg, openCuaDriver, windowAt } from './desktop.ts'
 export type { DesktopCapture, DesktopDriver, DesktopShot, DesktopToolResult, SharedDesktopOptions } from './desktop.ts'
@@ -144,6 +149,15 @@ export interface Config {
   historySettleMs: number
   /** Actions between refreshes of the task brief's summary. */
   briefEverySteps: number
+  /**
+   * Hold an action that may not be undoable until the user decides, with its target shown on the live
+   * view: `watched` only while someone has the co-canvas tab open, `always`, or `off`.
+   */
+  confirmRisky: 'off' | 'watched' | 'always'
+  /** `ask`: a desktop action on an application the user has not allowed waits for them. `allow`: every application is allowed. */
+  appAccess: 'ask' | 'allow'
+  /** Regular expression of application names the agent may never operate or launch, matched in lower case. */
+  blockedApps: string
 }
 
 /** Model-facing reason for a browser or desktop action that was chosen before the user's latest input. */
@@ -181,6 +195,16 @@ export const REWOUND = 'This action was not run: the user went back to an earlie
 interface PanelSettings {
   readonly askModel?: ModelChoice
   readonly pauseOnAsk?: boolean
+  /** Applications allowed with "always". */
+  readonly apps?: readonly string[]
+}
+
+/** How a held action ended: the user's decision, or `marked` when they sent marks instead. */
+type Settled = CanvasDecision | 'marked'
+
+interface OpenConfirmation {
+  readonly info: CanvasConfirmation
+  readonly settle: (how: Settled) => void
 }
 
 /** Most side answers kept for the panel. */
@@ -229,6 +253,58 @@ export function askUserToMarkTool(ask: (question: string, exec: ToolExecution) =
   })
 }
 
+/**
+ * The `share_plan` tool definition.
+ * @param share - shows the plan to the user and returns what the agent is told.
+ * @returns the tool, ready to register.
+ */
+export function sharePlanTool(share: (steps: readonly string[], current: number | undefined, exec: ToolExecution) => string): ToolDefinition {
+  return defineTool({
+    name: 'share_plan',
+    description: 'Show the user the steps you plan to take in the browser or on the desktop, before you start and whenever the plan changes. '
+      + 'They see it beside the live view and can strike a step out or write on it. A plan they have seen does not approve actions that cannot be undone.',
+    parameters: {
+      steps: { type: 'array', items: { type: 'string' }, required: true, description: 'The steps in order, one short line each.' },
+      current: { type: 'number', description: '1-based step you are on now.' },
+    },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+    isConcurrencySafe: () => true,
+    execute: (args, exec) => Promise.resolve(share(args.steps, args.current, exec)),
+    presentCall(args): GenericCallView {
+      return { card: 'generic', title: `Share a plan of ${args.steps.length} steps`, kind: 'other' }
+    },
+  })
+}
+
+/**
+ * The `zoom_screen` tool definition.
+ * @param zoom - captures the area and returns it as text and, where the model takes images, an image.
+ * @returns the tool, ready to register.
+ */
+export function zoomScreenTool(zoom: (surface: CanvasSurface, region: readonly number[], exec: ToolExecution) => Promise<AskResult>): ToolDefinition {
+  return defineTool({
+    name: 'zoom_screen',
+    description: 'Look closer at one area of the shared browser page or of the desktop: returns that area enlarged, for small text and dense controls. '
+      + 'It changes nothing on the screen.',
+    parameters: {
+      region: { type: 'array', items: { type: 'number' }, required: true, description: '[x1, y1, x2, y2]: two opposite corners, in page CSS pixels for the browser or screen points for the desktop.' },
+      surface: { type: 'string', enum: ['browser', 'desktop'], description: 'Where to look; the browser when omitted.' },
+    },
+    output: {
+      schema: {
+        type: 'object', additionalProperties: false,
+        properties: { text: { type: 'string', required: true }, images: { type: 'array', items: { ...STORED_IMAGE_SCHEMA }, required: true } },
+      },
+      render: (_args, value) => [{ type: 'text', text: value.text }, ...value.images.map(image => imageBlock(image))],
+    },
+    isConcurrencySafe: () => true,
+    execute: (args, exec) => zoom(args.surface === 'desktop' ? 'desktop' : 'browser', args.region, exec),
+    presentCall(args): GenericCallView {
+      return { card: 'generic', title: `Look closer at the ${args.surface ?? 'browser'}`, kind: 'read' }
+    },
+  })
+}
+
 /** Owner of the shared browser and of the user's marks and control. */
 export default class CoCanvas extends TypertRemoteService {
   static inject = ['tools', 'systemPrompt', 'typert']
@@ -262,6 +338,9 @@ export default class CoCanvas extends TypertRemoteService {
     historyMaxSteps: z.natural().min(1).default(300),
     historySettleMs: z.natural().default(400),
     briefEverySteps: z.natural().min(1).default(4),
+    confirmRisky: z.union([z.const('off' as const), z.const('watched' as const), z.const('always' as const)]).default('watched'),
+    appAccess: z.union([z.const('ask' as const), z.const('allow' as const)]).default('ask'),
+    blockedApps: z.string().min(1).default(BLOCKED_APPS),
   })
 
   /** The shared Chromium the agent's browser tools attach to. */
@@ -301,6 +380,14 @@ export default class CoCanvas extends TypertRemoteService {
   private rewound = false
   /** Recording of the latest action's screen; the next gated action waits for it. */
   private capturing: Promise<void> = Promise.resolve()
+  private confirmation: OpenConfirmation | undefined
+  /** Applications allowed until the Host stops, and those allowed for good. */
+  private readonly sessionApps = new Set<string>()
+  private rememberedApps = new Set<string>()
+  private readonly blockedApps: RegExp
+  private plan: CanvasPlan | undefined
+  /** Clients following the state: someone has the tab open. */
+  private watchers = 0
 
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'coCanvas', { namespace: 'coCanvas' })
@@ -326,6 +413,7 @@ export default class CoCanvas extends TypertRemoteService {
       })
       : undefined
     this.history = new StepHistory(join(config.dataDir, 'steps'), config.historyMaxSteps)
+    this.blockedApps = new RegExp(config.blockedApps, 'u')
     const summarize = (input: string, signal: AbortSignal): ReturnType<CoCanvas['summarizeBrief']> => this.summarizeBrief(input, signal)
     this.brief = new TaskBriefTracker(config.briefEverySteps, summarize, () => { this.changed() })
 
@@ -358,13 +446,10 @@ export default class CoCanvas extends TypertRemoteService {
       }
       // An action chosen before the user's latest marks, or before the user operated the screen, is not run.
       // A bare pause changes nothing on the screen, so the action runs and the handback follows its result.
-      if (this.pending.length === 0 && this.handback !== 'human') return next()
-      const taken = this.takePending()
-      if (taken === undefined) return next()
-      const marks = marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage)
-      // A refusal carries text only; the crops follow with the next tool result.
-      this.carried.push(...taken.pending.filter(p => p.crop !== undefined))
-      return { kind: 'deny', reason: `${STALE_ACTION}\n${marks}` }
+      const stale = this.staleDenial()
+      if (stale !== undefined) return stale
+      const held = await this.oversee(exec, browserTool ? 'browser' : 'desktop')
+      return held ?? next()
     })
     // The user's own request becomes part of the task brief.
     // Hidden tools are withdrawn per agent through the tool registry's own restriction, so their
@@ -414,10 +499,15 @@ export default class CoCanvas extends TypertRemoteService {
         : 'The user watches your browser and desktop live and can mark things on them. Their marks arrive in <user_marks> after a tool result '
           + 'or as a message; they take priority over your plan. While the user holds control, your browser and desktop actions wait until it is handed back; '
           + 'an action chosen before the user\'s latest input is not run. The user may go back to an earlier step and mark what went wrong (<user_rewind>). '
-          + 'Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them.',
+          + 'Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them. '
+          + 'Before a browser or desktop task of several steps, show the user your plan with share_plan; their changes arrive as <user_plan_edit> and are instructions. '
+          + 'An action that may not be undoable, and the first action on a desktop application, may wait for the user\'s decision; when they decline, do not look for another way to do the same thing. '
+          + 'To read small text or a dense part of the screen, look closer with zoom_screen.',
     })
 
     ctx.tools.register(askUserToMarkTool((question, exec) => this.askUser(question, exec)))
+    ctx.tools.register(sharePlanTool((steps, current, exec) => this.sharePlan(steps, current, exec)))
+    ctx.tools.register(zoomScreenTool((surface, region, exec) => this.zoomScreen(surface, region, exec)))
   }
 
   async* [Service.init](): AsyncGenerator<() => Promise<void> | void, void, void> {
@@ -426,6 +516,7 @@ export default class CoCanvas extends TypertRemoteService {
     this.defaultChoice().catch((error: unknown) => { console.error('[co-canvas]', `could not resolve the side-question model: ${String(error)}`) })
     yield async () => {
       this.question?.settle()
+      this.confirmation?.settle('deny')
       await this.desktop?.close()
       await this.browser.close()
     }
@@ -468,6 +559,7 @@ export default class CoCanvas extends TypertRemoteService {
     let wake = Promise.withResolvers<undefined>()
     const notify = (): void => { wake.resolve(undefined) }
     this.listeners.add(notify)
+    this.watchers += 1
     signal.addEventListener('abort', notify, { once: true })
     try {
       while (!signal.aborted) {
@@ -477,8 +569,53 @@ export default class CoCanvas extends TypertRemoteService {
       }
     } finally {
       this.listeners.delete(notify)
+      this.watchers -= 1
       signal.removeEventListener('abort', notify)
     }
+  }
+
+  /**
+   * Decide a held action: run it, run it and remember the application, or decline it.
+   * @param id - the confirmation being answered.
+   * @param decision - the user's decision.
+   */
+  @Remote
+  decide(id: string, decision: CanvasDecision): void {
+    if (this.confirmation?.info.id === id) this.confirmation.settle(decision)
+  }
+
+  /**
+   * Withdraw an application the user allowed; the agent's next action on it asks again.
+   * @param app - the application's name as listed.
+   */
+  @Remote
+  async revokeApp(app: string): Promise<void> {
+    this.sessionApps.delete(app)
+    this.rememberedApps.delete(app)
+    this.changed()
+    await this.saveSettings()
+  }
+
+  /**
+   * Strike a step out of the agent's plan, restore it, or write on it. The agent is told at its next step.
+   * @param index - 0-based step.
+   * @param removed - whether the step is struck out.
+   * @param note - what the user writes on the step; empty clears it.
+   * @throws RemoteError when the plan has no such step.
+   */
+  @Remote
+  editPlan(index: number, removed: boolean, note: string): void {
+    const step = this.plan?.steps[index]
+    if (this.plan === undefined || step === undefined) throw new RemoteError('co-canvas/no-plan-step', 'The plan has no such step', { index })
+    const text = note.trim().slice(0, 300)
+    const steps = this.plan.steps.map((s, i) => (i === index ? { text: s.text, removed, ...text === '' ? {} : { note: text } } : s))
+    this.plan = { ...this.plan, steps }
+    this.changed()
+    const agent = this.agent ?? this.latestRoot()
+    agent?.send(createUserMessage({
+      content: [{ type: 'text', text: planEditMessage(this.plan, index) }],
+      source: { kind: 'dsh-co-canvas', form: 'notice', summary: boundContextSummary(`Plan step ${index + 1} ${removed ? 'struck out' : 'changed'}${text === '' ? '' : `: ${text}`}`) },
+    }), 'next-step', false)
   }
 
   /**
@@ -709,6 +846,8 @@ export default class CoCanvas extends TypertRemoteService {
       drafts[drafts.length - 1] = { ...last, mark: { ...last.mark, note: joined.slice(0, 500) } }
     }
     this.pending.push(...drafts)
+    // Marks sent while an action waits for a decision answer it: the action is refused with the marks.
+    this.confirmation?.settle('marked')
     this.changed()
     const agent = this.busy ? undefined : this.agent ?? this.latestRoot()
     const taken = agent === undefined ? undefined : this.takePending()
@@ -818,6 +957,13 @@ export default class CoCanvas extends TypertRemoteService {
       drafts: this.drafts.map(p => p.mark),
       busy: this.busy,
       viewport: this.browser.viewport(),
+      confirmation: this.confirmation?.info ?? null,
+      plan: this.plan ?? null,
+      apps: [...new Set([...this.rememberedApps, ...this.sessionApps])].sort(),
+      attention: attentionOf({
+        failed: this.failure !== undefined, waiting: this.question !== undefined || this.confirmation !== undefined,
+        held: this.control !== 'agent', busy: this.busy,
+      }),
     }
   }
 
@@ -1077,6 +1223,7 @@ export default class CoCanvas extends TypertRemoteService {
         this.askChoice = { provider: model.provider, model: model.model, name: typeof model.name === 'string' ? model.name : model.model, image: model.image === true }
       }
       this.pauseOnAsk = saved.pauseOnAsk === true
+      if (Array.isArray(saved.apps)) this.rememberedApps = new Set(saved.apps.filter((app): app is string => typeof app === 'string'))
     } catch (error) {
       // No saved settings yet: the configured defaults apply.
       void error
@@ -1085,7 +1232,9 @@ export default class CoCanvas extends TypertRemoteService {
 
   private async saveSettings(): Promise<void> {
     await mkdir(this.config.dataDir, { recursive: true })
-    const settings: PanelSettings = { ...this.askChoice === undefined ? {} : { askModel: this.askChoice }, pauseOnAsk: this.pauseOnAsk }
+    const settings: PanelSettings = {
+      ...this.askChoice === undefined ? {} : { askModel: this.askChoice }, pauseOnAsk: this.pauseOnAsk, apps: [...this.rememberedApps].sort(),
+    }
     await writeFile(join(this.config.dataDir, 'settings.json'), JSON.stringify(settings, null, 2))
   }
 
@@ -1100,6 +1249,127 @@ export default class CoCanvas extends TypertRemoteService {
         ...ref.name === undefined ? {} : { name: ref.name } })
     }
     return saved
+  }
+
+  /**
+   * Refuse an action chosen before the user's latest marks, or before the user operated the screen.
+   * A bare pause changes nothing on the screen, so the action runs and the handback follows its result.
+   */
+  private staleDenial(): { kind: 'deny'; reason: string } | undefined {
+    if (this.pending.length === 0 && this.handback !== 'human') return undefined
+    const taken = this.takePending()
+    if (taken === undefined) return undefined
+    const marks = marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage)
+    // A refusal carries text only; the crops follow with the next tool result.
+    this.carried.push(...taken.pending.filter(p => p.crop !== undefined))
+    return { kind: 'deny', reason: `${STALE_ACTION}\n${marks}` }
+  }
+
+  /**
+   * Hold an action for the user when it needs their decision: a desktop action on an application they
+   * have not allowed, or an action that may not be undoable. The user sees the action and, where it can
+   * be located, a box around its target.
+   * @param exec - the tool call.
+   * @param surface - where it acts.
+   * @returns the refusal, or undefined when the action may run.
+   */
+  private async oversee(exec: ToolExecution, surface: CanvasSurface): Promise<{ kind: 'deny'; reason: string } | undefined> {
+    const args = typeof exec.arguments === 'object' && exec.arguments !== null ? exec.arguments as Record<string, unknown> : {}
+    const tool = exec.name.replace(/^(mcp__.+?__|cua_driver_native__)/u, '')
+    const action = describeArgs(args)
+    if (surface === 'desktop' && this.config.appAccess === 'ask') {
+      const app = actionApp(tool, args, await this.windowApp(args))
+      if (app !== undefined) {
+        if (this.blockedApps.test(app.toLowerCase())) return { kind: 'deny', reason: APP_BLOCKED }
+        if (!this.sessionApps.has(app) && !this.rememberedApps.has(app)) {
+          if (this.watchers === 0) return { kind: 'deny', reason: `${APP_UNASKED} Application: ${app}.` }
+          const decision = await this.confirm({ kind: 'app', surface, tool, action, app }, exec.signal)
+          if (decision === 'marked') return this.staleDenial()
+          if (decision === 'deny') return { kind: 'deny', reason: DECLINED }
+          this.sessionApps.add(app)
+          if (decision === 'always') {
+            this.rememberedApps.add(app)
+            await this.saveSettings()
+          }
+          this.changed()
+        }
+      }
+    }
+    const confirms = this.config.confirmRisky === 'always' || (this.config.confirmRisky === 'watched' && this.watchers > 0)
+    if (!confirms || !looksIrreversible(tool, action)) return undefined
+    const target = [args.target, args.selector].find((value): value is string => typeof value === 'string')
+    const rect = surface === 'browser' && target !== undefined ? await this.browser.locate(target) : undefined
+    const decision = await this.confirm({ kind: 'irreversible', surface, tool, action, ...rect === undefined ? {} : { rect } }, exec.signal)
+    if (decision === 'marked') return this.staleDenial()
+    return decision === 'deny' ? { kind: 'deny', reason: DECLINED } : undefined
+  }
+
+  /** Application of the window a desktop action names, when the runtime can tell. */
+  private async windowApp(args: Readonly<Record<string, unknown>>): Promise<string | undefined> {
+    if (this.desktop === undefined) return undefined
+    const pid = typeof args.pid === 'number' ? args.pid : undefined
+    const windowId = typeof args.window_id === 'number' || typeof args.window_id === 'string' ? String(args.window_id) : undefined
+    if (pid === undefined && windowId === undefined) return undefined
+    try {
+      return (await this.desktop.window(pid, windowId))?.app
+    } catch (error: unknown) {
+      // The runtime cannot list windows: the action names no application and is not asked about.
+      void error
+      return undefined
+    }
+  }
+
+  /** Show one held action and wait for the user; an unanswered one is declined when the wait runs out. */
+  private async confirm(info: Omit<CanvasConfirmation, 'id'>, signal: AbortSignal): Promise<Settled> {
+    if (this.confirmation !== undefined) return 'deny'
+    const { promise, resolve } = Promise.withResolvers<Settled>()
+    const open: OpenConfirmation = { info: { ...info, id: randomUUID() }, settle: resolve }
+    const decline = (): void => { resolve('deny') }
+    this.confirmation = open
+    this.changed()
+    const timer = setTimeout(decline, this.config.askTimeoutMs)
+    signal.addEventListener('abort', decline, { once: true })
+    try {
+      const settled = await promise
+      signal.throwIfAborted()
+      return settled
+    } finally {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', decline)
+      this.confirmation = undefined
+      this.changed()
+    }
+  }
+
+  private sharePlan(steps: readonly string[], current: number | undefined, exec: ToolExecution): string {
+    if (!this.isRoot(exec.agent)) return 'Noted. Only the top-level conversation shows its plan to the user.'
+    this.plan = mergePlan(this.plan, newPlan(steps, current))
+    this.changed()
+    const struck = this.plan.steps.flatMap((step, i) => (step.removed ? [i + 1] : []))
+    return `The user sees this plan beside the live view and may strike steps out or write on them; you will be told.${
+      struck.length === 0 ? '' : ` The user already struck out step ${struck.join(', ')}: do not carry ${struck.length === 1 ? 'it' : 'them'} out.`}`
+  }
+
+  private async zoomScreen(surface: CanvasSurface, region: readonly number[], exec: ToolExecution): Promise<AskResult> {
+    const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = region
+    const rect = { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) }
+    if (rect.width < 4 || rect.height < 4) throw new Error('region must be [x1, y1, x2, y2] with at least 4 units between the corners')
+    const png = surface === 'desktop' ? await this.requireDesktop().windowImage(rect) : await this.browser.zoom(rect)
+    if (png === undefined) throw new Error('the shared browser has no page to look at')
+    const attachments = this.ctx.get('attachments')
+    if (attachments !== undefined && exec.agent !== undefined && await routeAcceptsImages(this.ctx, { agent: exec.agent, signal: exec.signal })) {
+      const ref = await attachments.saveImage({ data: png, mediaType: 'image/png', name: 'zoom.png' })
+      return {
+        text: `The ${surface} area (${Math.round(rect.x)}, ${Math.round(rect.y)}) to (${Math.round(rect.x + rect.width)}, ${Math.round(rect.y + rect.height)}), enlarged.`,
+        images: [{ attachmentId: ref.attachmentId, mediaType: ref.mediaType, bytes: ref.bytes, width: ref.width, height: ref.height, ...ref.name === undefined ? {} : { name: ref.name } }],
+      }
+    }
+    // A route without image input gets the file instead, for a tool that can read images for it.
+    const dir = join(this.config.dataDir, 'zoom')
+    await mkdir(dir, { recursive: true })
+    const file = join(dir, `${randomUUID()}.png`)
+    await writeFile(file, png)
+    return { text: `You cannot view images on this model. The enlarged area was saved to ${file}; ask about it with ask_image if you have that tool.`, images: [] }
   }
 
   private takePending(): { pending: PendingMark[]; handback: CanvasControl | undefined } | undefined {

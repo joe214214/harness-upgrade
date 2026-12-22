@@ -1,6 +1,6 @@
 /** Injected co-canvas actions and observable state. */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { CanvasControl, CanvasFrame, CanvasInput, CanvasMark, CanvasState, MarkInput, ModelChoice } from '@deepseek-ai/dsh-co-canvas/types'
+import type { CanvasControl, CanvasDecision, CanvasFrame, CanvasInput, CanvasMark, CanvasState, MarkInput, ModelChoice } from '@deepseek-ai/dsh-co-canvas/types'
 
 /** Host actions and live sources for one co-canvas tab. */
 export interface CanvasInjected {
@@ -28,6 +28,12 @@ export interface CanvasInjected {
   readonly stepFrame: (step: string) => Promise<CanvasFrame>
   /** Send the agent back to a recorded step with marks and a note. */
   readonly rewind: (step: string, marks: readonly MarkInput[], note: string) => Promise<void>
+  /** Decide an action that waits for the user. */
+  readonly decide: (id: string, decision: CanvasDecision) => Promise<void>
+  /** Withdraw an application the user allowed. */
+  readonly revokeApp: (app: string) => Promise<void>
+  /** Strike out, restore, or write on a step of the agent's plan. */
+  readonly editPlan: (index: number, removed: boolean, note: string) => Promise<void>
   /** After a delay, freeze the screen full screen and mark on it. */
   readonly markScreen: (delayMs: number, locale: string, defaultQuestion: string) => Promise<unknown>
 }
