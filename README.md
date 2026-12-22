@@ -11,7 +11,7 @@
 DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Out of the box its agents read text and single images; its own docs list PDF, audio and video as deferred and ship no built-in memory, and its browser and computer-use agents work alone, cut off from the user and from the user's other coding agents. This project adds all of that, built only on dsh's documented extension points and held to dsh's own engineering gates.
 
 - **Measured, not only demonstrated.** On 20 browser tasks whose instruction fits several things on the page, the agent alone gets the user's target in [6 of 60 runs; with `ask_user_to_mark` and a user who boxes it, 59 of 60](#evaluation-what-does-a-user-who-can-point-change). A fact told in one session is [answered correctly in the next in 31 of 32 cases](#evaluation-does-a-fact-survive-to-the-next-session-and-does-chatter-stay-out), 26 of them without a tool call. [Change-ranked video frames](#evaluation-how-should-an-agent-look-at-a-video) find a 2-second alert in 12 of 12 recordings with 4 frames; evenly spaced frames need 24.
-- **Tested.** 115 unit tests for the added packages run in [CI](.github/workflows/ci.yml) against a real Chromium, FFmpeg, Poppler and LibreOffice, next to the tests of the memory prototype and of Relay.
+- **Tested.** 117 unit tests for the added packages run in [CI](.github/workflows/ci.yml) against a real Chromium, FFmpeg, Poppler and LibreOffice, next to the tests of the memory prototype and of Relay. Upstream's own suite of 71,996 tests runs on the combined tree.
 - **Written down.** [Engineering notes](docs/engineering-notes.md) record the decisions and the bugs that shaped them, including a benchmark the agent solved by finding its answer key.
 
 | What an agent can now do | Package | Tool |
@@ -28,7 +28,7 @@ DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Ou
 | Open a Claude Code, Codex, or Gemini CLI session here and follow it live; share this conversation as their native session; share memory both ways | `dsh-agent-bridge` + Web tab | `external_sessions`, `open_external_session`, `share_session`, `external_memory` |
 | (shared) command runner, cache, windows, image commits | `dsh-media-core` | — |
 
-[`deepseek-harness/`](deepseek-harness) is the complete upgraded harness: the official `0.3.0-rc.4` release unchanged, with these packages added on top and registered where upstream registers new packages. Upstream's build and documentation gates pass on the combined tree, with the tests of every package this project adds or edits.
+[`deepseek-harness/`](deepseek-harness) is the complete upgraded harness: the official `0.3.0-rc.4` release unchanged, with these packages added on top and registered where upstream registers new packages. Upstream's build, its 44 documentation gates and its complete unit-test suite run on the combined tree; the 20 test files that fail in a cloud container fail the same way on the untouched release.
 
 ## Try it
 
