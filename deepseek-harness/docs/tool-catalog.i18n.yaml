@@ -9,8 +9,8 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: d7b7af09ac0e6687
-  zh: 3017dfa744b120f4
+  en: 05681f9da8ae03c0
+  zh: b52e6972b46528f6
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa
@@ -186,8 +186,74 @@
   en: 3ba734ba7852cdd5
   zh: c6ce31ff2c195520
 /tool-schema-catalog/deepseek-ai-dsh-tool-fs-search/grep:
-  en: 94f9f3628410e6da
+  en: 23b3cc3d51b09f17
   zh: b160926d39f0eff3
+/tool-schema-catalog/deepseek-ai-dsh-tool-read-document:
+  en: 1125f1f254c8db7d
+  zh: 1125f1f254c8db7d
+/tool-schema-catalog/deepseek-ai-dsh-tool-read-document/read-document:
+  en: b009dd2e03a462e9
+  zh: 11177285b3f9ad29
+/tool-schema-catalog/deepseek-ai-dsh-tool-read-audio:
+  en: a782ed5065b71f4f
+  zh: a782ed5065b71f4f
+/tool-schema-catalog/deepseek-ai-dsh-tool-read-audio/read-audio:
+  en: 0b391aafe75bc454
+  zh: 754fdc2b5553df5f
+/tool-schema-catalog/deepseek-ai-dsh-tool-read-video:
+  en: f8c12fd1ed7b016f
+  zh: f8c12fd1ed7b016f
+/tool-schema-catalog/deepseek-ai-dsh-tool-read-video/read-video:
+  en: 0794a2e89acb2573
+  zh: 95fedb2c76d37264
+/tool-schema-catalog/deepseek-ai-dsh-vision-bridge:
+  en: 0b57ee2af956bb36
+  zh: 0b57ee2af956bb36
+/tool-schema-catalog/deepseek-ai-dsh-vision-bridge/ask-image:
+  en: 23ac31d7d096c765
+  zh: 12d4ff91ac50a23d
+/tool-schema-catalog/deepseek-ai-dsh-co-canvas:
+  en: 17e717eb1cc0ca2d
+  zh: 17e717eb1cc0ca2d
+/tool-schema-catalog/deepseek-ai-dsh-co-canvas/ask-user-to-mark:
+  en: c9d4fd9ede983796
+  zh: cc2d649c56436473
+/tool-schema-catalog/deepseek-ai-dsh-agent-bridge:
+  en: fe919b3e97ca12f1
+  zh: fe919b3e97ca12f1
+/tool-schema-catalog/deepseek-ai-dsh-agent-bridge/external-memory:
+  en: d31ebca64410287d
+  zh: f06b08ed664b62c1
+/tool-schema-catalog/deepseek-ai-dsh-agent-bridge/external-sessions:
+  en: 04e1aaa159027188
+  zh: b5d62dae3f1babd3
+/tool-schema-catalog/deepseek-ai-dsh-agent-bridge/open-external-session:
+  en: 5978815943aa366a
+  zh: 5fcde1b912faa469
+/tool-schema-catalog/deepseek-ai-dsh-agent-bridge/read-external-session:
+  en: e16c202743317701
+  zh: c4ad85768ac7083f
+/tool-schema-catalog/deepseek-ai-dsh-agent-bridge/share-session:
+  en: 3ff1492a61e7834f
+  zh: 832fd25eb807d669
+/tool-schema-catalog/deepseek-ai-dsh-memory:
+  en: f82fad0555801413
+  zh: f82fad0555801413
+/tool-schema-catalog/deepseek-ai-dsh-memory/memory-read:
+  en: 343974bd1e6883e7
+  zh: a9a715d10ffb33a5
+/tool-schema-catalog/deepseek-ai-dsh-memory/memory-replace:
+  en: 893cd38d6006b251
+  zh: d70900c1839fddba
+/tool-schema-catalog/deepseek-ai-dsh-memory/memory-rewrite:
+  en: e08f0e889c5e7c73
+  zh: 364f4ecaefffccbb
+/tool-schema-catalog/deepseek-ai-dsh-memory/memory-write:
+  en: 7bcc95064c7f7794
+  zh: c4b059ff51ba13ee
+/tool-schema-catalog/deepseek-ai-dsh-memory/recall:
+  en: e2e92f2a753b1294
+  zh: 0f5313736a938ddd
 /tool-schema-catalog/deepseek-ai-dsh-tool-exec-host:
   en: 855071f3adac8dec
   zh: 855071f3adac8dec

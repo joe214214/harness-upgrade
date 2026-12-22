@@ -178,7 +178,7 @@ Prefix-stable while the tool's visibility is unchanged; it sits in the cached sy
 
 #### What the model sees
 
-The model sees the generated [`ask_user_to_mark` schema](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-co-canvas): one required `question` string.
+The model sees the generated [`ask_user_to_mark` schema](../../../docs/tool-catalog.md#deepseek-aidsh-co-canvas): one required `question` string.
 
 #### Token effect
 

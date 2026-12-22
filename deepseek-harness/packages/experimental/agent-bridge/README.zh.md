@@ -130,7 +130,7 @@ Claude Code, Codex, and Gemini CLI on this machine keep their own sessions and m
 
 #### 模型看到什么
 
-生成的 [agent-bridge schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-experimental-agent-bridge)，五个工具：`external_sessions`（agent、query）、`open_external_session`（agent、id、follow）、`read_external_session`（agent、id、start、count）、`share_session`（agents）和 `external_memory`（path）。
+生成的 [agent-bridge schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-agent-bridge)，五个工具：`external_sessions`（agent、query）、`open_external_session`（agent、id、follow）、`read_external_session`（agent、id、start、count）、`share_session`（agents）和 `external_memory`（path）。
 
 #### Token 影响
 

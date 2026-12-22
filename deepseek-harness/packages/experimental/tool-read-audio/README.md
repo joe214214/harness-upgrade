@@ -132,7 +132,7 @@ Prefix-stable while the tool's visibility is unchanged; it sits in the cached sy
 
 #### What the model sees
 
-The model sees the generated [`read_audio` schema](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-tool-read-audio): a required `file_path` and optional `start` and `end` timestamps.
+The model sees the generated [`read_audio` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-read-audio): a required `file_path` and optional `start` and `end` timestamps.
 
 #### Token effect
 

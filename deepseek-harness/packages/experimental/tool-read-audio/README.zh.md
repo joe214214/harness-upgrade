@@ -132,7 +132,7 @@ Use the read_audio tool — not shell tools like ffmpeg or whisper — to transc
 
 #### 模型看到什么
 
-模型看到生成的 [`read_audio` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-experimental-tool-read-audio)：必填 `file_path` 与可选的 `start`、`end` 时间戳。
+模型看到生成的 [`read_audio` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-read-audio)：必填 `file_path` 与可选的 `start`、`end` 时间戳。
 
 #### Token 影响
 

@@ -17,18 +17,18 @@ DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Ou
 | What an agent can now do | Package | Tool |
 |---|---|---|
 | Read PDF and Office files, including scanned pages | `dsh-tool-read-document` | `read_document` |
-| Listen to recordings, with timestamps | `dsh-experimental-tool-read-audio` | `read_audio` |
-| Watch videos as a timeline of keyframes and speech | `dsh-experimental-tool-read-video` | `read_video` |
+| Listen to recordings, with timestamps | `dsh-tool-read-audio` | `read_audio` |
+| Watch videos as a timeline of keyframes and speech | `dsh-tool-read-video` | `read_video` |
 | Use images on a text-only model (e.g. `deepseek-v4-pro`) | `dsh-vision-bridge` | `ask_image` |
 | Remember facts and past sessions across sessions | `dsh-memory` | `memory_*`, `recall` |
-| Work in a browser the user watches live, marks, and can take over | `dsh-experimental-co-canvas` + Web tab | `ask_user_to_mark` |
+| Work in a browser the user watches live, marks, and can take over | `dsh-co-canvas` + Web tab | `ask_user_to_mark` |
 | Operate the desktop (computer use) while the user watches, marks windows, or marks the frozen screen | co-canvas `desktop` + official `dsh-experimental-computer-use-cua-driver-native` | `cua_driver_native__*` |
 | Ask about what's on screen without stopping the agent: a light model you choose answers in seconds from a task brief recorded while the agent works | co-canvas **Ask** | — |
 | Go back to any earlier step of the agent's work, mark what went wrong, and send it back there | co-canvas **Timeline** | — |
-| Open a Claude Code, Codex, or Gemini CLI session here and follow it live; share this conversation as their native session; share memory both ways | `dsh-experimental-agent-bridge` + Web tab | `external_sessions`, `open_external_session`, `share_session`, `external_memory` |
+| Open a Claude Code, Codex, or Gemini CLI session here and follow it live; share this conversation as their native session; share memory both ways | `dsh-agent-bridge` + Web tab | `external_sessions`, `open_external_session`, `share_session`, `external_memory` |
 | (shared) command runner, cache, windows, image commits | `dsh-media-core` | — |
 
-[`deepseek-harness/`](deepseek-harness) is the complete upgraded harness: the official `0.2.2-rc.1` release unchanged, with these packages added on top and registered where upstream registers new packages. Upstream's build, documentation gates and test suite run on the combined tree.
+[`deepseek-harness/`](deepseek-harness) is the complete upgraded harness: the official `0.3.0-rc.4` release unchanged, with these packages added on top and registered where upstream registers new packages. Upstream's build and documentation gates pass on the combined tree, with the tests of every package this project adds or edits.
 
 ## Try it
 
@@ -159,7 +159,7 @@ Uniform sampling needs 6× the frames and 1.75× the input tokens to match chang
 
 ## What this project wrote
 
-`deepseek-harness/` holds 20,000 upstream files; this project's part is about 220 of them (+15,000 lines), all in commits after the one that imports the official release:
+`deepseek-harness/` holds 26,000 upstream files; this project's part is about 250 of them (+18,500 lines), all in commits after the one that imports the official release:
 
 | Path under `deepseek-harness/packages/` | What |
 |---|---|
@@ -174,7 +174,7 @@ Everything else in this repository outside `deepseek-harness/` is this project's
 ## Repository layout
 
 ```
-deepseek-harness/  the upgraded harness: official 0.2.2-rc.1 plus this project's commits
+deepseek-harness/  the upgraded harness: official 0.3.0-rc.4 plus this project's commits
 install/           setup.ps1 (Windows), setup.sh, the dsh-mm launcher and plugin overlay
 demos/             demo projects, recordings, fixtures, and run.sh
 eval/              video and co-canvas benchmarks (Python runners, page server, scripted user) and results

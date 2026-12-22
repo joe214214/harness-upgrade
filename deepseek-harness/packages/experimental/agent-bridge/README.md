@@ -130,7 +130,7 @@ Static text in the cached prefix.
 
 #### What the model sees
 
-The generated [agent-bridge schemas](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-agent-bridge), five tools: `external_sessions` (agent, query), `open_external_session` (agent, id, follow), `read_external_session` (agent, id, start, count), `share_session` (agents), and `external_memory` (path).
+The generated [agent-bridge schemas](../../../docs/tool-catalog.md#deepseek-aidsh-agent-bridge), five tools: `external_sessions` (agent, query), `open_external_session` (agent, id, follow), `read_external_session` (agent, id, start, count), `share_session` (agents), and `external_memory` (path).
 
 #### Token effect
 

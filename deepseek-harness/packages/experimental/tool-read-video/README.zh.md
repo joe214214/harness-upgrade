@@ -92,7 +92,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-模型看到生成的 [`read_video` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-experimental-tool-read-video)：必填 `file_path`、可选的 `start` 与 `end` 时间戳，以及可选的 `transcript` 布尔值。
+模型看到生成的 [`read_video` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-read-video)：必填 `file_path`、可选的 `start` 与 `end` 时间戳，以及可选的 `transcript` 布尔值。
 
 #### Token 影响
 

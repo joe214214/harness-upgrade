@@ -69,6 +69,8 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`client-ui-agent-bridge`](client-ui-agent-bridge/README.md) | Sharing, opening, and memory status for the agent bridge in the right Sidebar | — |
 | [`co-canvas`](co-canvas/README.md) | Shared browser the user watches, marks, and takes over while the agent works | `ctx.coCanvas` |
 | [`client-ui-co-canvas`](client-ui-co-canvas/README.md) | Live view, marking tools, and control buttons in the right Sidebar | — |
+| [`tool-read-audio`](tool-read-audio/README.md) | `read_audio`: timestamped transcripts of recordings through the speech-to-text service | — |
+| [`tool-read-video`](tool-read-video/README.md) | `read_video`: change-ranked keyframes and speech of a video as one timeline | — |
 | [`plugin-market-bundle`](plugin-market-bundle/README.md) | Default-disabled optional custom plugin indexes: the index service and the Discover tab | — |
 | [`liveshare`](liveshare/README.md) | Opt-in LiveShare host bundle: Relay-backed Session sharing at the `view` or `write` tier, with forking and attachment uploads as independent switches | injects `connection`; serves the viewer page through the Host's web resources |
 | [`liveshare-protocol`](liveshare-protocol/README.md) | Wire frames and the identity contract shared by the owner bundle and the Relay | library and protocol — no ctx key |

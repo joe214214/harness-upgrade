@@ -69,6 +69,8 @@ kind: "package-group"
 | [`client-ui-agent-bridge`](client-ui-agent-bridge/README.zh.md) | 右侧边栏中 Agent 互通的共享、打开和记忆状态 | — |
 | [`co-canvas`](co-canvas/README.zh.md) | 用户可实时查看、标注并接管的 agent 共享浏览器 | `ctx.coCanvas` |
 | [`client-ui-co-canvas`](client-ui-co-canvas/README.zh.md) | 右侧边栏中的实时画面、标注工具和控制按钮 | — |
+| [`tool-read-audio`](tool-read-audio/README.zh.md) | `read_audio`：经语音转文字服务得到带时间戳的录音转写 | — |
+| [`tool-read-video`](tool-read-video/README.zh.md) | `read_video`：把视频按变化排序的关键帧与语音合成一条时间线 | — |
 | [`plugin-market-bundle`](plugin-market-bundle/README.zh.md) | 默认禁用的可选自定义插件索引：索引服务和「发现」标签页 | — |
 | [`liveshare`](liveshare/README.zh.md) | 可选 LiveShare host bundle：通过 Relay 以 `view` 或 `write` 档分享会话，派生与附件上传为独立开关 | 注入 `connection`；通过宿主 Web 资源提供查看页 |
 | [`liveshare-protocol`](liveshare-protocol/README.zh.md) | owner bundle 与 Relay 共用的线路帧与身份契约 | 库与协议，不使用 ctx key |

@@ -178,7 +178,7 @@ The user watches your browser and desktop live and can mark things on them. Thei
 
 #### 模型看到什么
 
-模型看到生成的 [`ask_user_to_mark` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-experimental-co-canvas)：一个必填的 `question` 字符串。
+模型看到生成的 [`ask_user_to_mark` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-co-canvas)：一个必填的 `question` 字符串。
 
 #### Token 影响
 
