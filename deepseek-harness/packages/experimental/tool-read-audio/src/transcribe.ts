@@ -4,7 +4,7 @@
  * it through the speech seam (`ctx.speechToText`). The whole-file result is
  * cached by content, provider and language, so a later window read or a
  * `read_video` call on the same file costs no recognition.
- * @module @deepseek-ai/dsh-experimental-tool-read-audio/transcribe
+ * @module @deepseek-ai/dsh-tool-read-audio/transcribe
  */
 
 import { mkdtemp, readFile, rm } from 'node:fs/promises'

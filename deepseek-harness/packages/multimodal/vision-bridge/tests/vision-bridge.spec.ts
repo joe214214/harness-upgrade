@@ -7,8 +7,10 @@ import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import { LlmAdapter, LlmRuntime, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { afterEach, beforeEach, expect, it, onTestFinished } from 'vitest'
@@ -44,6 +46,8 @@ afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
 async function setup(model: string) {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolExecutor)

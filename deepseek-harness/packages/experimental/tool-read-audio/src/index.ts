@@ -3,7 +3,7 @@
  * (or video) file through the speech seam. A short recording comes back
  * whole; a long one comes back as a time index, and the model reads the part
  * it needs with `start`/`end`.
- * @module @deepseek-ai/dsh-experimental-tool-read-audio
+ * @module @deepseek-ai/dsh-tool-read-audio
  */
 
 import { tmpdir } from 'node:os'

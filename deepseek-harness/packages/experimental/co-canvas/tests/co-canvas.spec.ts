@@ -11,8 +11,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
@@ -119,6 +121,8 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
       await ctx.fiber.dispose()
       await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
     })
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
@@ -147,13 +151,16 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     return { ctx, canvas, clicks, call }
   }
   /** An agent that records the messages steered to it, registered in a scope of its own. */
-  function steeredAgent(ctx: Context, name = 'sess-co-canvas'): { agent: Agent; steered: UserMessage[]; sent: UserMessage[] } {
+  function steeredAgent(ctx: Context, name = 'sess-co-canvas', origin?: 'subagent'): { agent: Agent; steered: UserMessage[]; sent: UserMessage[] } {
     const steered: UserMessage[] = []
     const sent: UserMessage[] = []
     const id = SessionId(name)
     const agent = {
       id, ctx: ctx.plugin(() => {}).ctx, status: 'idle',
-      session: { deriveMessages: () => [{ role: 'assistant', content: [{ type: 'text', text: 'Plan B is ordered.' }] }] },
+      session: {
+        header: origin === undefined ? {} : { origin },
+        deriveMessages: () => [{ role: 'assistant', content: [{ type: 'text', text: 'Plan B is ordered.' }] }],
+      },
       steer: (message: UserMessage) => { steered.push(message) },
       send: (message: UserMessage, _when: string, wake: boolean) => { if (!wake) sent.push(message) },
     } as unknown as Agent
@@ -256,6 +263,8 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
       await ctx.fiber.dispose()
       await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
     })
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
@@ -528,8 +537,8 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     const llm = scriptedLlm(() => 'ok')
     const { ctx, canvas, clicks, call } = await setup(llm)
     const parent = steeredAgent(ctx, 'sess-parent')
-    const child = steeredAgent(ctx, 'sess-child')
-    ctx.provide('agents', { roots: () => [parent.agent] })
+    const child = steeredAgent(ctx, 'sess-child', 'subagent')
+    ctx.provide('agents', { list: () => [parent.agent, child.agent] })
     await call('read', {}, parent.agent)
     await canvas.mark({ shape: 'point', rect: { x: 5, y: 5, width: 0, height: 0 }, note: 'use the second form' })
     await canvas.send()
@@ -574,10 +583,10 @@ describe.skipIf(executablePath === undefined)('hidden tools', () => {
     })
     const harness = await mountAgentLoopTestHarness(ctx)
     const agent = await harness.create(SessionId('session-hidden-tools'))
-    const visible = ctx.tools.schemas(agent).map(t => t.name)
+    const visible = ctx.tools.getAll(agent).map(t => t.name)
     expect(visible).toContain('cua_driver_native__click')
     expect(visible).not.toContain('cua_driver_native__browser_navigate')
     expect(visible).not.toContain('cua_driver_native__start_recording')
-    expect(ctx.tools.schemas().map(t => t.name)).toContain('cua_driver_native__browser_navigate')
+    expect(ctx.tools.getAll().map(t => t.name)).toContain('cua_driver_native__browser_navigate')
   }, 60_000)
 })

@@ -2,7 +2,7 @@
  * Marking on the real screen: a full-screen browser window shows a frozen
  * screenshot of the primary display, the user draws marks on it with notes,
  * and chooses to send them, ask about them, or cancel.
- * @module @deepseek-ai/dsh-experimental-co-canvas/screen-marker
+ * @module @deepseek-ai/dsh-co-canvas/screen-marker
  */
 
 import { chromium } from 'playwright-core'

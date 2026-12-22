@@ -3,9 +3,9 @@
  * brief, side questions, the timeline of the agent's actions, and the agent's open question.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type WheelEvent } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { CanvasControl, CanvasFrame, CanvasMark, CanvasRect, CanvasSurface, MarkInput, MarkShape } from '@deepseek-ai/dsh-experimental-co-canvas/types'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { CanvasControl, CanvasFrame, CanvasMark, CanvasRect, CanvasSurface, MarkInput, MarkShape } from '@deepseek-ai/dsh-co-canvas/types'
 import type { CanvasInjected } from './face.ts'
 import { Answers } from './Answers.tsx'
 import { BriefCard } from './Brief.tsx'

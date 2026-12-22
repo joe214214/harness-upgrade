@@ -6,7 +6,7 @@
  * in a screen recording scores about 0.1 and a text edit about 0.005. Ranking
  * changes instead of thresholding them covers both. Uniform sampling is the
  * baseline it is measured against.
- * @module @deepseek-ai/dsh-experimental-tool-read-video/frames
+ * @module @deepseek-ai/dsh-tool-read-video/frames
  */
 
 import { join } from 'node:path'

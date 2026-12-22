@@ -1,7 +1,7 @@
 /**
  * Side questions: the user asks about the screen while the agent works, and a light model answers
  * from the task brief and the marked screenshots in one request, without the agent's history or tools.
- * @module @deepseek-ai/dsh-experimental-co-canvas/sidecar
+ * @module @deepseek-ai/dsh-co-canvas/sidecar
  */
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, GenerateOptions } from '@deepseek-ai/dsh-llm'

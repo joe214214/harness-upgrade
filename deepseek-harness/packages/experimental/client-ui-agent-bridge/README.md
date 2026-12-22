@@ -3,7 +3,7 @@ description: "The agent bridge Web tab: share the open conversation with Claude 
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-client-ui-agent-bridge
+# @deepseek-ai/dsh-client-ui-agent-bridge
 
 English | [中文](README.zh.md)
 

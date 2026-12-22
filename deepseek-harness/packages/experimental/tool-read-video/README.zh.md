@@ -3,7 +3,7 @@ description: "实验性 read_video 工具：把视频的场景切换关键帧与
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-tool-read-video
+# @deepseek-ai/dsh-tool-read-video
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ```yaml
 - insert:
     - id: tool-read-video
-      name: '@deepseek-ai/dsh-experimental-tool-read-video'
+      name: '@deepseek-ai/dsh-tool-read-video'
 ```
 
 ### 配置
@@ -92,7 +92,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-模型看到生成的 [`read_video` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-experimental-tool-read-video)：必填 `file_path`、可选的 `start` 与 `end` 时间戳，以及可选的 `transcript` 布尔值。
+模型看到生成的 [`read_video` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-read-video)：必填 `file_path`、可选的 `start` 与 `end` 时间戳，以及可选的 `transcript` 布尔值。
 
 #### Token 影响
 

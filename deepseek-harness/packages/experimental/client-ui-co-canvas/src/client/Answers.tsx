@@ -1,8 +1,8 @@
 /** Side questions: the answering model, the pause choice, and the questions with their answers. */
 import { useState, type ReactNode } from 'react'
-import { Checkbox } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ModelChoice, SideAnswer } from '@deepseek-ai/dsh-experimental-co-canvas/types'
+import { Checkbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ModelChoice, SideAnswer } from '@deepseek-ai/dsh-co-canvas/types'
 import css from './CanvasBody.module.css'
 
 const keyOf = (choice: Pick<ModelChoice, 'provider' | 'model'>): string => `${choice.provider}/${choice.model}`

@@ -4,7 +4,7 @@
  * Code transcript creates a Codex thread; importing it again after it grew
  * appends the new messages to the same thread while that thread is idle and
  * unchanged in Codex, and is deferred otherwise.
- * @module @deepseek-ai/dsh-experimental-agent-bridge/codex
+ * @module @deepseek-ai/dsh-agent-bridge/codex
  */
 
 import { spawn } from 'node:child_process'

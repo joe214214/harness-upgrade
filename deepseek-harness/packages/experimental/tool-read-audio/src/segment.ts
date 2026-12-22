@@ -2,7 +2,7 @@
  * Silence-aware segmentation. The speech seam returns text without
  * timestamps, so timestamps come from transcribing short segments whose
  * boundaries are known. Cutting inside pauses keeps sentences whole.
- * @module @deepseek-ai/dsh-experimental-tool-read-audio/segment
+ * @module @deepseek-ai/dsh-tool-read-audio/segment
  */
 
 /** One span of silence reported by ffmpeg `silencedetect`. */

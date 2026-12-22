@@ -3,7 +3,7 @@ description: "实验性协同画布：用户实时查看、标注、提问、回
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-co-canvas
+# @deepseek-ai/dsh-co-canvas
 
 [English](README.md) | 中文
 
@@ -30,11 +30,11 @@ kind: "package-reference"
 ```yaml
 - insert:
     - id: co-canvas
-      name: '@deepseek-ai/dsh-experimental-co-canvas'
+      name: '@deepseek-ai/dsh-co-canvas'
       config:
         channel: msedge
     - id: ui-co-canvas
-      name: '@deepseek-ai/dsh-experimental-client-ui-co-canvas'
+      name: '@deepseek-ai/dsh-client-ui-co-canvas'
     - id: browser-use
       name: '@deepseek-ai/dsh-browser-use'
     - id: browser-use-playwright-mcp
@@ -178,7 +178,7 @@ The user watches your browser and desktop live and can mark things on them. Thei
 
 #### 模型看到什么
 
-模型看到生成的 [`ask_user_to_mark` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-experimental-co-canvas)：一个必填的 `question` 字符串。
+模型看到生成的 [`ask_user_to_mark` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-co-canvas)：一个必填的 `question` 字符串。
 
 #### Token 影响
 

@@ -2,7 +2,7 @@
  * The agent-neutral transcript every reader produces and every writer takes:
  * user, assistant, and tool-result messages as text, with tool calls and
  * results written as tagged notes the way Codex imports foreign sessions.
- * @module @deepseek-ai/dsh-experimental-agent-bridge/transcript
+ * @module @deepseek-ai/dsh-agent-bridge/transcript
  */
 
 import { createHash } from 'node:crypto'

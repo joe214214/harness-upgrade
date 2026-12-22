@@ -1,8 +1,8 @@
 /** The task brief card: what the agent is doing and where, with the goal editable by the user. */
 import { useState, type ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import type { TaskBrief } from '@deepseek-ai/dsh-experimental-co-canvas/types'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { TaskBrief } from '@deepseek-ai/dsh-co-canvas/types'
 import css from './CanvasBody.module.css'
 
 /**

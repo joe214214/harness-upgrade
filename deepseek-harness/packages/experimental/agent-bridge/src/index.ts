@@ -10,7 +10,7 @@
  *   importer; whatever the other agent then adds is relayed back.
  * - Memory: the other agents' memory is offered to the model with the agent and path of each file,
  *   and DeepSeek Harness's MEMORY.md is written into theirs.
- * @module @deepseek-ai/dsh-experimental-agent-bridge
+ * @module @deepseek-ai/dsh-agent-bridge
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'

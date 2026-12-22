@@ -1,7 +1,7 @@
 /**
  * The timeline: the screen after each browser or desktop action of the agent, kept on disk so the
  * user can go back to a step, mark it, and ask about it or send the agent back to it.
- * @module @deepseek-ai/dsh-experimental-co-canvas/timeline
+ * @module @deepseek-ai/dsh-co-canvas/timeline
  */
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'

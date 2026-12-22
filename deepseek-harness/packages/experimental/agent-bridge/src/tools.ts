@@ -2,7 +2,7 @@
  * The model-facing tools of the agent bridge. Definitions are built from a
  * set of operations so the tool catalog can describe them without a running
  * bridge.
- * @module @deepseek-ai/dsh-experimental-agent-bridge/tools
+ * @module @deepseek-ai/dsh-agent-bridge/tools
  */
 
 import type { Agent } from '@deepseek-ai/dsh-agent'

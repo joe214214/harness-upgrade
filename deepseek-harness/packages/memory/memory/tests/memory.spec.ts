@@ -9,8 +9,10 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { LlmAdapter, LlmRuntime, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, Message, StreamChunk } from '@deepseek-ai/dsh-llm'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
@@ -141,6 +143,8 @@ describe('memory plugin', () => {
   async function setup(answer: string, config: Partial<Memory.Config> = {}) {
     const ctx = new Context()
     onTestFinished(async () => { await ctx.fiber.dispose() })
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
@@ -151,10 +155,10 @@ describe('memory plugin', () => {
     return { ctx, adapter }
   }
 
-  function fakeAgent(id: string, messages: unknown[]) {
+  function fakeAgent(id: string, messages: unknown[], origin?: 'subagent') {
     return {
       options: { provider: 'test', model: 'm' },
-      session: { header: { id, cwd: '/work' }, requestHeader: () => undefined, deriveMessages: () => messages },
+      session: { header: { id, cwd: '/work', ...origin === undefined ? {} : { origin } }, requestHeader: () => undefined, deriveMessages: () => messages },
     }
   }
 
@@ -210,8 +214,7 @@ describe('memory plugin', () => {
     const { ctx, adapter } = await setup('[{"section":"user","fact":"Prefers short answers"}]')
     const messages = [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'Check the tests' }] }]
     const parent = fakeAgent('s-parent', messages)
-    const child = fakeAgent('s-child', messages)
-    ctx.provide('agents', { roots: () => [parent] })
+    const child = fakeAgent('s-child', messages, 'subagent')
     await ctx.serial('agent/turn-stopping', { agent: child as never, turn: 1, signal: new AbortController().signal })
     expect(adapter.requests).toHaveLength(0)
     expect((await tool(ctx, 'recall', { query: 'tests' })).text).not.toContain('s-child')

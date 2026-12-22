@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-media-core",
   "description": "Shared building blocks for multimodal read tools: media command execution over ctx.subprocess, a content-addressed result cache, page and time-window arguments, and durable image commits",
-  "version": "0.2.2-alpha.2",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },
@@ -23,7 +23,10 @@
   },
   "files": [
     "lib/index.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "peerDependencies": {

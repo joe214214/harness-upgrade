@@ -1,8 +1,8 @@
 /** The agent-bridge tab: share this conversation, open other agents' sessions here, and see shared memory. */
 import { useState, type ReactNode } from 'react'
-import { Button, Checkbox, CommandText } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ExternalAgent, ExternalSessionInfo } from '@deepseek-ai/dsh-experimental-agent-bridge/types'
+import { Button, Checkbox, CommandText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { ExternalAgent, ExternalSessionInfo } from '@deepseek-ai/dsh-agent-bridge/types'
 import type { BridgeInjected } from './face.ts'
 import type {} from './locales.ts'
 import css from './BridgeBody.module.css'

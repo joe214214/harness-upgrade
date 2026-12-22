@@ -1,22 +1,22 @@
 /** Browser entry: mount the agent-bridge Remote and register its right-Sidebar tab. */
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
-import agentBridgeRemote from '@deepseek-ai/dsh-experimental-agent-bridge/remote'
+import agentBridgeRemote from '@deepseek-ai/dsh-agent-bridge/remote'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { GuideArtworkFiles } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { BridgeState } from '@deepseek-ai/dsh-experimental-agent-bridge/types'
+import { GuideArtworkFiles } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { BridgeState } from '@deepseek-ai/dsh-agent-bridge/types'
 import { BridgeBody } from './BridgeBody.tsx'
 import { BridgeTitle } from './BridgeTitle.tsx'
 import type { BridgeInjected } from './face.ts'
 import { NS, de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 
 /** Tab implementation identity and keyed Slot dispatch key. */
-export const AGENT_BRIDGE_ID = '@deepseek-ai/dsh-experimental-client-ui-agent-bridge'
+export const AGENT_BRIDGE_ID = '@deepseek-ai/dsh-client-ui-agent-bridge'
 
 /** Client services required before the Remote mounts. */
 export const inject = ['remote', 'slots', 'locale', 'sidebarRight', 'sidebarRightTabs']

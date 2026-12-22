@@ -3,7 +3,7 @@ description: "协同画布网页标签页：在右侧边栏实时显示共享浏
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-client-ui-co-canvas
+# @deepseek-ai/dsh-client-ui-co-canvas
 
 [English](README.md) | 中文
 

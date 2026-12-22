@@ -1,7 +1,7 @@
 /** The timeline strip: one chip per recorded action of the agent, newest last, then Live. */
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import type { TimelineStep } from '@deepseek-ai/dsh-experimental-co-canvas/types'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { TimelineStep } from '@deepseek-ai/dsh-co-canvas/types'
 import css from './CanvasBody.module.css'
 
 /** Tools with a localized step name; others show their own name. */

@@ -2,7 +2,7 @@
  * The task brief: what the agent is working on and where. Location comes from the agent's own
  * actions as they run; the goal comes from the user's request; a short progress line is
  * summarized now and then by the side-question model, off the agent's path.
- * @module @deepseek-ai/dsh-experimental-co-canvas/brief
+ * @module @deepseek-ai/dsh-co-canvas/brief
  */
 import type { TaskBrief } from './types.ts'
 

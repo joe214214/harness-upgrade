@@ -221,9 +221,10 @@ export function apply(ctx: Context, config: Config): void {
   const stored = new Map<string, number>()
 
   ctx.on('agent/turn-stopping', async ({ agent, signal }) => {
-    // A subagent's work reaches its parent as a tool result; only top-level conversations are remembered.
-    const agents = ctx.get('agents')
-    if (agents !== undefined && !agents.roots().includes(agent)) return
+    // A subagent's work reaches its parent as a tool result, and a side conversation is a detour from
+    // its source; only top-level conversations are remembered.
+    const origin = agent.session.header.origin
+    if (origin === 'subagent' || origin === 'side') return
     const session = agent.session
     const sessionId = session.header.id
     try {

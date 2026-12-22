@@ -3,7 +3,7 @@ description: "Experimental agent bridge: sessions and memory shared live between
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-agent-bridge
+# @deepseek-ai/dsh-agent-bridge
 
 English | [中文](README.zh.md)
 
@@ -30,11 +30,11 @@ Mount it with the [agent bridge tab](../client-ui-agent-bridge/README.md), and w
 ```yaml
 - insert:
     - id: agent-bridge
-      name: '@deepseek-ai/dsh-experimental-agent-bridge'
+      name: '@deepseek-ai/dsh-agent-bridge'
       config:
         memoryFile: '~/.dsh-memory/MEMORY.md'
     - id: ui-agent-bridge
-      name: '@deepseek-ai/dsh-experimental-client-ui-agent-bridge'
+      name: '@deepseek-ai/dsh-client-ui-agent-bridge'
 ```
 
 | Field | Default | Meaning |
@@ -130,7 +130,7 @@ Static text in the cached prefix.
 
 #### What the model sees
 
-The generated [agent-bridge schemas](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-agent-bridge), five tools: `external_sessions` (agent, query), `open_external_session` (agent, id, follow), `read_external_session` (agent, id, start, count), `share_session` (agents), and `external_memory` (path).
+The generated [agent-bridge schemas](../../../docs/tool-catalog.md#deepseek-aidsh-agent-bridge), five tools: `external_sessions` (agent, query), `open_external_session` (agent, id, follow), `read_external_session` (agent, id, start, count), `share_session` (agents), and `external_memory` (path).
 
 #### Token effect
 

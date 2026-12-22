@@ -3,7 +3,7 @@ description: "The experimental read_video tool: scene-change keyframes and speec
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-tool-read-video
+# @deepseek-ai/dsh-tool-read-video
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Mount the plugin next to a filesystem backend, the subprocess service, an attach
 ```yaml
 - insert:
     - id: tool-read-video
-      name: '@deepseek-ai/dsh-experimental-tool-read-video'
+      name: '@deepseek-ai/dsh-tool-read-video'
 ```
 
 ### Configuration
@@ -92,7 +92,7 @@ Frames are committed with `ctx.attachments.saveImage`. Speech comes from the `re
 
 #### What the model sees
 
-The model sees the generated [`read_video` schema](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-tool-read-video): a required `file_path`, optional `start` and `end` timestamps, and an optional `transcript` boolean.
+The model sees the generated [`read_video` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-read-video): a required `file_path`, optional `start` and `end` timestamps, and an optional `transcript` boolean.
 
 #### Token effect
 

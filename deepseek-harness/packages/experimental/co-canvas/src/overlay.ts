@@ -4,7 +4,7 @@
  * draws marks directly on the real page, writes a note, pauses or resumes the
  * agent, and answers its question. Only trusted (user-generated) events are
  * accepted, and the toolbar is hidden from accessibility snapshots.
- * @module @deepseek-ai/dsh-experimental-co-canvas/overlay
+ * @module @deepseek-ai/dsh-co-canvas/overlay
  */
 
 /** Isolated world that runs the toolbar and owns the binding. */

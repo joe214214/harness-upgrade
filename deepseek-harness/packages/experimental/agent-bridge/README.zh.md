@@ -3,7 +3,7 @@ description: "实验性 Agent 互通：在同一台机器上，DeepSeek Harness 
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-agent-bridge
+# @deepseek-ai/dsh-agent-bridge
 
 [English](README.md) | 中文
 
@@ -30,11 +30,11 @@ kind: "package-reference"
 ```yaml
 - insert:
     - id: agent-bridge
-      name: '@deepseek-ai/dsh-experimental-agent-bridge'
+      name: '@deepseek-ai/dsh-agent-bridge'
       config:
         memoryFile: '~/.dsh-memory/MEMORY.md'
     - id: ui-agent-bridge
-      name: '@deepseek-ai/dsh-experimental-client-ui-agent-bridge'
+      name: '@deepseek-ai/dsh-client-ui-agent-bridge'
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -130,7 +130,7 @@ Claude Code, Codex, and Gemini CLI on this machine keep their own sessions and m
 
 #### 模型看到什么
 
-生成的 [agent-bridge schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-experimental-agent-bridge)，五个工具：`external_sessions`（agent、query）、`open_external_session`（agent、id、follow）、`read_external_session`（agent、id、start、count）、`share_session`（agents）和 `external_memory`（path）。
+生成的 [agent-bridge schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-agent-bridge)，五个工具：`external_sessions`（agent、query）、`open_external_session`（agent、id、follow）、`read_external_session`（agent、id、start、count）、`share_session`（agents）和 `external_memory`（path）。
 
 #### Token 影响
 

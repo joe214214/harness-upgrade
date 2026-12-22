@@ -5,7 +5,7 @@
  * rather than instructions. Outbound, the facts of DeepSeek Harness's MEMORY.md
  * are written into a managed block of each agent's user-level instruction file,
  * and into a Codex memory extension, so the other agents start with them.
- * @module @deepseek-ai/dsh-experimental-agent-bridge/memory
+ * @module @deepseek-ai/dsh-agent-bridge/memory
  */
 
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'

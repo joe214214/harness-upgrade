@@ -52,6 +52,7 @@ Reflect uses any OpenAI-compatible endpoint: `RELAY_MEMORY_BASE_URL` (default `h
 ## Test
 
 ```sh
+pip install -r memory/requirements.txt pytest
 cd memory && python -m pytest -q                       # server, storage, reflect parsing
 node --test memory/plugin/relay-memory.test.mjs        # plugin, including a round trip to the real server
 ```

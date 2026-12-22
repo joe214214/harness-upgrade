@@ -27,21 +27,22 @@ describe('gen-tool-catalog collectToolCatalog', () => {
     const catalog = await collectToolCatalog()
     const names = catalog.flatMap(entry => entry.schemas.map(s => s.name)).sort()
     expect(names).toEqual([
-      'apply_patch', 'ask_image', 'ask_user_question', 'ask_user_to_mark', 'bash', 'bash', 'cordis_inspect_list',
-      'cordis_inspect_query', 'create_goal', 'create_worktree', 'edit', 'exit_plan_mode', 'external_memory',
-      'external_sessions', 'get_goal', 'glob', 'grep', 'interrupt_agent', 'interrupt_agent', 'job_kill', 'job_list',
-      'job_output', 'list_agents', 'list_agents', 'list_mcp_resource_templates', 'list_mcp_resources',
-      'list_subagent_models', 'load_workspace_dependencies', 'lsp', 'memory_read', 'memory_replace', 'memory_rewrite',
-      'memory_write', 'open_external_session', 'plugin_manager', 'plugin_market', 'present', 'propose_action', 'pwsh',
-      'pwsh', 'ralph', 'read', 'read_audio', 'read_document', 'read_external_session', 'read_image',
-      'read_mcp_resource', 'read_video', 'recall', 'run_code', 'schedule_create', 'schedule_edit', 'schedule_list',
-      'schedule_view', 'send_message', 'send_message', 'session_event_read', 'session_event_search',
-      'session_event_trace', 'session_search', 'session_trace', 'share_session', 'skill', 'spawn_teammate',
-      'stagehand_act', 'stagehand_extract', 'stagehand_navigate', 'stagehand_observe', 'stagehand_screenshot',
-      'stagehand_tabs', 'str_replace_editor', 'subagent', 'subagent_oar', 'team_task_create', 'team_task_get',
-      'team_task_list', 'team_task_update', 'terminal_close', 'terminal_list', 'terminal_open', 'terminal_read',
-      'terminal_send', 'terminal_signal', 'todo_write', 'update_goal', 'wait_agent', 'web_fetch', 'web_search',
-      'workflow', 'working_directory', 'write',
+      'apply_patch', 'ask_image', 'ask_user_question', 'ask_user_to_mark', 'bash', 'bash', 'change_host',
+      'cordis_inspect', 'create_goal', 'document_convert', 'document_recalculate', 'document_render', 'edit',
+      'enter_worktree', 'exit_plan_mode', 'exit_worktree', 'external_memory', 'external_sessions', 'get_goal', 'glob',
+      'grep', 'im_history', 'im_members', 'im_read', 'im_read_file', 'im_read_image', 'im_reply', 'im_send',
+      'im_send_file', 'interrupt_agent', 'job_kill', 'job_list', 'job_output', 'list_agents', 'list_host',
+      'list_mcp_resource_templates', 'list_mcp_resources', 'list_session', 'list_subagent_models', 'list_workspace',
+      'load_workspace_dependencies', 'lsp', 'memory_read', 'memory_replace', 'memory_rewrite', 'memory_write',
+      'open_external_session', 'plugin_manager', 'plugin_market', 'present', 'pwsh', 'pwsh', 'ralph', 'read',
+      'read_audio', 'read_document', 'read_external_session', 'read_image', 'read_mcp_resource', 'read_video',
+      'recall', 'run_code', 'schedule_create', 'schedule_edit', 'schedule_list', 'schedule_view', 'send_message',
+      'session_event_read', 'session_event_search', 'session_event_trace', 'session_search', 'session_send_message',
+      'session_trace', 'share_session', 'skill', 'stagehand_act', 'stagehand_extract', 'stagehand_navigate',
+      'stagehand_observe', 'stagehand_screenshot', 'stagehand_tabs', 'str_replace_editor', 'subagent', 'subagent_oar',
+      'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'terminal_close', 'terminal_list',
+      'terminal_open', 'terminal_read', 'terminal_send', 'terminal_signal', 'todo_write', 'update_goal',
+      'user_terminal_list', 'user_terminal_read', 'wait_agent', 'web_fetch', 'web_search', 'workflow', 'write',
     ])
     // Every tool carries a JSON-Schema `parameters` object (what the model sees).
     for (const entry of catalog) {
@@ -49,11 +50,11 @@ describe('gen-tool-catalog collectToolCatalog', () => {
         expect((schema.parameters as unknown as JsonSchema).type).toBe('object')
       }
     }
-    const directory = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-tool-working-directory')
-    expect(directory?.sources.working_directory).toBe('packages/session/tool-working-directory/src/index.ts')
-    const parameters = directory?.schemas[0]?.parameters
-    expect(parameters).toHaveProperty('properties.cd.type', 'string')
-    expect(parameters?.required ?? []).not.toContain('cd')
+    const worktree = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-experimental-tool-worktree')
+    expect(worktree?.sources.enter_worktree).toBe('packages/experimental/tool-worktree/src/index.ts')
+    const parameters = worktree?.schemas.find(schema => schema.name === 'enter_worktree')?.parameters
+    expect(parameters).toHaveProperty('properties.name.type', 'string')
+    expect(parameters?.required ?? []).not.toContain('name')
   })
 
   it('resolves a runtime-spread enum to its literal members (the payoff over AST)', async () => {
@@ -69,8 +70,8 @@ describe('gen-tool-catalog collectToolCatalog', () => {
 
   it('attributes each harvested tool with its registering plugin source', async () => {
     const catalog = await collectToolCatalog()
-    const ptc = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-tool-executor-ptc')
-    expect(ptc?.sources.run_code).toBe('packages/core/tool-executor-ptc/src/ptc.ts')
+    const ptc = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-tool-registry-ptc')
+    expect(ptc?.sources.run_code).toBe('packages/core/tool-registry-ptc/src/ptc.ts')
     const bash = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-tool-bash')
     expect(bash?.sources.bash).toBe('packages/shell/tool-bash/src/index.ts')
     const control = catalog.find(entry => entry.pkg === '@deepseek-ai/dsh-tool-subagent-control')
@@ -78,6 +79,7 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       interrupt_agent: 'packages/subagent/tool-subagent-control/src/index.ts',
       list_agents: 'packages/subagent/tool-subagent-control/src/list-agents.ts',
       send_message: 'packages/subagent/tool-subagent-control/src/index.ts',
+      wait_agent: 'packages/subagent/tool-subagent-control/src/wait-agent.ts',
     })
   })
 

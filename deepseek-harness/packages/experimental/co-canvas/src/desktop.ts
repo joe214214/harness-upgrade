@@ -2,7 +2,7 @@
  * The desktop surface: live frames of the primary display, marks grounded to
  * the window under them, and annotated crops. Screens are read through a Cua
  * Driver runtime owned by this surface, separate from any computer-use provider.
- * @module @deepseek-ai/dsh-experimental-co-canvas/desktop
+ * @module @deepseek-ai/dsh-co-canvas/desktop
  */
 
 import sharp from 'sharp'

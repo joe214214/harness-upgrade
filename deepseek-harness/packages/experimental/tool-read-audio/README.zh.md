@@ -3,7 +3,7 @@ description: "实验性 read_audio 工具：通过语音 seam 生成音频与视
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-tool-read-audio
+# @deepseek-ai/dsh-tool-read-audio
 
 [English](README.md) | 中文
 
@@ -32,7 +32,7 @@ kind: "package-reference"
 ```yaml
 - insert:
     - id: tool-read-audio
-      name: '@deepseek-ai/dsh-experimental-tool-read-audio'
+      name: '@deepseek-ai/dsh-tool-read-audio'
 ```
 
 ### 每次调用做什么
@@ -132,7 +132,7 @@ Use the read_audio tool — not shell tools like ffmpeg or whisper — to transc
 
 #### 模型看到什么
 
-模型看到生成的 [`read_audio` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-experimental-tool-read-audio)：必填 `file_path` 与可选的 `start`、`end` 时间戳。
+模型看到生成的 [`read_audio` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-read-audio)：必填 `file_path` 与可选的 `start`、`end` 时间戳。
 
 #### Token 影响
 

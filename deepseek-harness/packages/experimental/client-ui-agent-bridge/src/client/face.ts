@@ -1,6 +1,6 @@
 /** Injected agent-bridge actions and observable state. */
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
-import type { BridgeState, ExternalAgent } from '@deepseek-ai/dsh-experimental-agent-bridge/types'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { BridgeState, ExternalAgent } from '@deepseek-ai/dsh-agent-bridge/types'
 
 /** Host actions and the live state for the agent-bridge tab. */
 export interface BridgeInjected {

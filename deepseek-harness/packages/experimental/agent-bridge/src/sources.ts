@@ -2,7 +2,7 @@
  * Readers for the session files of Claude Code, Codex, and Gemini CLI. Each
  * keeps only model-visible conversation: harness-injected context, reasoning,
  * and sidechains are left out, and tool calls and results become notes.
- * @module @deepseek-ai/dsh-experimental-agent-bridge/sources
+ * @module @deepseek-ai/dsh-agent-bridge/sources
  */
 
 import { closeSync, openSync, readSync, readdirSync, readFileSync, statSync } from 'node:fs'

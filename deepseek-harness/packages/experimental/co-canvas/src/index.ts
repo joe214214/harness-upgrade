@@ -5,7 +5,7 @@
  * user to mark something with `ask_user_to_mark`. Side questions about the screen
  * are answered by a light model from a task brief, and every browser or desktop
  * action is kept on a timeline the user can go back to.
- * @module @deepseek-ai/dsh-experimental-co-canvas
+ * @module @deepseek-ai/dsh-co-canvas
  */
 
 import { randomUUID } from 'node:crypto'
@@ -372,7 +372,7 @@ export default class CoCanvas extends TypertRemoteService {
     if (config.hiddenTools !== '') {
       const hidden = new RegExp(config.hiddenTools, 'u')
       ctx.on('agent/created', ({ agent }) => {
-        const deny = ctx.tools.definitions().map(d => d.name).filter(name => hidden.test(name))
+        const deny = ctx.tools.getAll().map(d => d.name).filter(name => hidden.test(name))
         if (deny.length > 0) agent.ctx.tools.restrict({ deny })
         return undefined
       })
@@ -601,7 +601,7 @@ export default class CoCanvas extends TypertRemoteService {
   async rewind(step: string, marks: readonly MarkInput[], note: string): Promise<void> {
     const target = this.timeline.get(step)
     if (target === undefined) throw new RemoteError('co-canvas/no-step', 'That step is no longer kept', { step })
-    const agent = this.agent ?? this.ctx.get('agents')?.roots().at(-1)
+    const agent = this.agent ?? this.latestRoot()
     if (agent === undefined) throw new RemoteError('co-canvas/no-agent', 'Start a conversation with the agent first', {})
     const later = this.timeline.after(step)
     const lines = [`<user_rewind step="${target.index}">`,
@@ -710,7 +710,7 @@ export default class CoCanvas extends TypertRemoteService {
     }
     this.pending.push(...drafts)
     this.changed()
-    const agent = this.busy ? undefined : this.agent ?? this.ctx.get('agents')?.roots().at(-1)
+    const agent = this.busy ? undefined : this.agent ?? this.latestRoot()
     const taken = agent === undefined ? undefined : this.takePending()
     if (agent === undefined || taken === undefined) return
     const message = marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage)
@@ -995,7 +995,7 @@ export default class CoCanvas extends TypertRemoteService {
 
   /** Leave the question and answer for the agent at its next step, without waking it. */
   private shareAnswer(entry: SideAnswer, answer: string, about: readonly string[]): void {
-    const agent = this.agent ?? this.ctx.get('agents')?.roots().at(-1)
+    const agent = this.agent ?? this.latestRoot()
     if (agent === undefined) return
     const text = [`<user_side_question${entry.step === undefined ? '' : ` step="${entry.step}"`}>`,
       'The user asked a separate assistant about the screen while you worked. This is for your information; do not answer it, '
@@ -1111,13 +1111,19 @@ export default class CoCanvas extends TypertRemoteService {
   }
 
   /**
-   * Whether an agent is a top-level conversation rather than a subagent; executions without an agent count as top-level.
+   * Whether an agent is a top-level conversation; executions without an agent count as top-level.
+   * A subagent's Session and a side conversation record their origin, and neither is the conversation the user marks for.
    * @param agent - the executing or receiving agent.
-   * @returns false only for an agent owned by another agent.
+   * @returns false for a subagent or a side conversation.
    */
   private isRoot(agent: Agent | undefined): boolean {
-    const agents = this.ctx.get('agents')
-    return agent === undefined || agents === undefined || agents.roots().includes(agent)
+    const origin = agent?.session.header.origin
+    return origin !== 'subagent' && origin !== 'side'
+  }
+
+  /** The most recently registered top-level conversation, for input that arrives before any agent acted. */
+  private latestRoot(): Agent | undefined {
+    return this.ctx.get('agents')?.list().findLast(agent => this.isRoot(agent))
   }
 
   private async takeDelivery(exec: ToolExecution): Promise<UserMessage | undefined> {

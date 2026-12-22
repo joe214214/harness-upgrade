@@ -3,7 +3,7 @@ description: "The co-canvas Web tab: a live view of the shared browser and deskt
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-client-ui-co-canvas
+# @deepseek-ai/dsh-client-ui-co-canvas
 
 English | [中文](README.zh.md)
 

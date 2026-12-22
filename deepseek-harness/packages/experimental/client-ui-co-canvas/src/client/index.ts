@@ -1,13 +1,13 @@
 /** Browser entry: mount the co-canvas Remote and register its right-Sidebar tab. */
 import type { Context } from '@deepseek-ai/cordis'
-import coCanvasRemote from '@deepseek-ai/dsh-experimental-co-canvas/remote'
+import coCanvasRemote from '@deepseek-ai/dsh-co-canvas/remote'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import { GuideArtworkBrowser } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { CanvasFrame, CanvasState } from '@deepseek-ai/dsh-experimental-co-canvas/types'
+import { GuideArtworkBrowser } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { CanvasFrame, CanvasState } from '@deepseek-ai/dsh-co-canvas/types'
 import { CanvasBody } from './CanvasBody.tsx'
 import { CanvasTitle } from './CanvasTitle.tsx'
 import type { CanvasInjected } from './face.ts'
@@ -15,7 +15,7 @@ import { liveStream } from './observe.ts'
 import { NS, de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 
 /** Tab implementation identity and keyed Slot dispatch key. */
-export const CO_CANVAS_ID = '@deepseek-ai/dsh-experimental-client-ui-co-canvas'
+export const CO_CANVAS_ID = '@deepseek-ai/dsh-client-ui-co-canvas'
 
 /** Client services required before the Remote mounts. */
 export const inject = ['remote', 'slots', 'locale', 'sidebarRight', 'sidebarRightTabs']

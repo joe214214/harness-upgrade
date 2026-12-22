@@ -3,7 +3,7 @@ description: "Agent 互通网页标签页：把当前对话共享给 Claude Code
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-client-ui-agent-bridge
+# @deepseek-ai/dsh-client-ui-agent-bridge
 
 [English](README.md) | 中文
 

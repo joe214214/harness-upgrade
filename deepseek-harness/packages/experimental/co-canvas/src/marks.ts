@@ -1,7 +1,7 @@
 /**
  * Model-facing text for user marks, and the queue that holds marks until the
  * agent's next tool result carries them.
- * @module @deepseek-ai/dsh-experimental-co-canvas/marks
+ * @module @deepseek-ai/dsh-co-canvas/marks
  */
 
 import type { CanvasControl, CanvasMark, DesktopWindow, MarkTarget } from './types.ts'

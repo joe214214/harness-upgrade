@@ -3,7 +3,7 @@
  * a Claude Code transcript (`claude --resume <id>`) and a Gemini CLI chat
  * (`gemini --resume <id>`). Both are append-only, and every record carries the
  * bridge's marker so the readers can skip it when following the file.
- * @module @deepseek-ai/dsh-experimental-agent-bridge/writers
+ * @module @deepseek-ai/dsh-agent-bridge/writers
  */
 
 import { createHash, randomUUID } from 'node:crypto'

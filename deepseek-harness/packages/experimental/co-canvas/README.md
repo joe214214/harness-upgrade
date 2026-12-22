@@ -3,7 +3,7 @@ description: "Experimental co-canvas: a shared browser and desktop the user watc
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-co-canvas
+# @deepseek-ai/dsh-co-canvas
 
 English | [中文](README.zh.md)
 
@@ -30,11 +30,11 @@ Mount it with the co-canvas tab and a browser-use provider in attach mode that p
 ```yaml
 - insert:
     - id: co-canvas
-      name: '@deepseek-ai/dsh-experimental-co-canvas'
+      name: '@deepseek-ai/dsh-co-canvas'
       config:
         channel: msedge
     - id: ui-co-canvas
-      name: '@deepseek-ai/dsh-experimental-client-ui-co-canvas'
+      name: '@deepseek-ai/dsh-client-ui-co-canvas'
     - id: browser-use
       name: '@deepseek-ai/dsh-browser-use'
     - id: browser-use-playwright-mcp
@@ -178,7 +178,7 @@ Prefix-stable while the tool's visibility is unchanged; it sits in the cached sy
 
 #### What the model sees
 
-The model sees the generated [`ask_user_to_mark` schema](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-co-canvas): one required `question` string.
+The model sees the generated [`ask_user_to_mark` schema](../../../docs/tool-catalog.md#deepseek-aidsh-co-canvas): one required `question` string.
 
 #### Token effect
 

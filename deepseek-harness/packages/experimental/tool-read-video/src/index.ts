@@ -3,7 +3,7 @@
  * merged into one timeline. The first call covers the whole video with a few
  * frames; the model then narrows `start`/`end` around a moment, and the same
  * frame budget spread over a shorter window samples it more densely.
- * @module @deepseek-ai/dsh-experimental-tool-read-video
+ * @module @deepseek-ai/dsh-tool-read-video
  */
 
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -26,8 +26,8 @@ import {
   savePng,
 } from '@deepseek-ai/dsh-media-core'
 import type { StoredImage } from '@deepseek-ai/dsh-media-core'
-import * as ReadAudio from '@deepseek-ai/dsh-experimental-tool-read-audio'
-import type { TranscriptSegment } from '@deepseek-ai/dsh-experimental-tool-read-audio'
+import * as ReadAudio from '@deepseek-ai/dsh-tool-read-audio'
+import type { TranscriptSegment } from '@deepseek-ai/dsh-tool-read-audio'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView, ToolExecution } from '@deepseek-ai/dsh-tools'

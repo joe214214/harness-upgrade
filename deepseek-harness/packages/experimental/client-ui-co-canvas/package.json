@@ -1,7 +1,7 @@
 {
-  "name": "@deepseek-ai/dsh-experimental-client-ui-co-canvas",
+  "name": "@deepseek-ai/dsh-client-ui-co-canvas",
   "description": "Web tab for watching, marking, and taking over the shared co-canvas browser",
-  "version": "0.2.2-alpha.2",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },
@@ -30,7 +30,10 @@
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "dependencies": {},
@@ -48,10 +51,10 @@
     "@deepseek-ai/dsh-client-ui-session": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sidebar-right": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
-    "@deepseek-ai/dsh-experimental-co-canvas": "workspace:*",
+    "@deepseek-ai/dsh-co-canvas": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "dsh": {
     "client": {

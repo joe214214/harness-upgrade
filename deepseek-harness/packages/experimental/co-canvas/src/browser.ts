@@ -3,7 +3,7 @@
  * for the agent's browser tools (Playwright MCP in attach mode) while this
  * module streams the active page, grounds marks to elements, and replays the
  * user's input.
- * @module @deepseek-ai/dsh-experimental-co-canvas/browser
+ * @module @deepseek-ai/dsh-co-canvas/browser
  */
 
 import { connect } from 'node:net'

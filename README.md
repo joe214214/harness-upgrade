@@ -1,22 +1,34 @@
-# harness-upgrade — multimodal input, long-term memory, cross-agent sessions and human-in-the-loop browser and computer use for DeepSeek Harness
+# harness-upgrade
 
-[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Out of the box its agents read text and single images; its own docs list PDF, audio and video as deferred and ship no built-in memory, and its browser and computer-use agents work alone, cut off from the user's other coding agents. This project adds all of that as **ten native dsh packages**, built only on dsh's documented extension points — no change to the agent loop — and held to dsh's own engineering gates.
+[![CI](https://github.com/joe214214/harness-upgrade/actions/workflows/ci.yml/badge.svg)](https://github.com/joe214214/harness-upgrade/actions/workflows/ci.yml)
+
+**Multimodal input, long-term memory, cross-agent sessions, and browser and computer use that a person can watch, mark and correct — added to [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) as ten plugins, without changing its agent loop.**
+
+![The user pauses the agent, boxes the other Submit button, and resumes; the click the agent had already chosen is refused and it submits the marked plan instead](docs/co-canvas-correction.gif)
+
+*A real run on the DeepSeek API (captions in Chinese). The agent was told to submit Plan A. The user pauses it, boxes Plan B's button in the browser window, and resumes. The click the agent had already chosen is refused instead of run, and it submits Plan B.*
+
+DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Out of the box its agents read text and single images; its own docs list PDF, audio and video as deferred and ship no built-in memory, and its browser and computer-use agents work alone, cut off from the user and from the user's other coding agents. This project adds all of that, built only on dsh's documented extension points and held to dsh's own engineering gates.
+
+- **Measured, not only demonstrated.** On 20 browser tasks whose instruction fits several things on the page, the agent alone gets the user's target in [6 of 60 runs; with `ask_user_to_mark` and a user who boxes it, 59 of 60](#evaluation-what-does-a-user-who-can-point-change). [Change-ranked video frames](#evaluation-how-should-an-agent-look-at-a-video) find a 2-second alert in 12 of 12 recordings with 4 frames; evenly spaced frames need 24.
+- **Tested.** 115 unit tests for the added packages run in [CI](.github/workflows/ci.yml) against a real Chromium, FFmpeg, Poppler and LibreOffice, next to the tests of the memory prototype and of Relay.
+- **Written down.** [Engineering notes](docs/engineering-notes.md) record the decisions and the bugs that shaped them, including a benchmark the agent solved by finding its answer key.
 
 | What an agent can now do | Package | Tool |
 |---|---|---|
 | Read PDF and Office files, including scanned pages | `dsh-tool-read-document` | `read_document` |
-| Listen to recordings, with timestamps | `dsh-experimental-tool-read-audio` | `read_audio` |
-| Watch videos as a timeline of keyframes and speech | `dsh-experimental-tool-read-video` | `read_video` |
+| Listen to recordings, with timestamps | `dsh-tool-read-audio` | `read_audio` |
+| Watch videos as a timeline of keyframes and speech | `dsh-tool-read-video` | `read_video` |
 | Use images on a text-only model (e.g. `deepseek-v4-pro`) | `dsh-vision-bridge` | `ask_image` |
 | Remember facts and past sessions across sessions | `dsh-memory` | `memory_*`, `recall` |
-| Work in a browser the user watches live, marks, and can take over | `dsh-experimental-co-canvas` + Web tab | `ask_user_to_mark` |
+| Work in a browser the user watches live, marks, and can take over | `dsh-co-canvas` + Web tab | `ask_user_to_mark` |
 | Operate the desktop (computer use) while the user watches, marks windows, or marks the frozen screen | co-canvas `desktop` + official `dsh-experimental-computer-use-cua-driver-native` | `cua_driver_native__*` |
 | Ask about what's on screen without stopping the agent: a light model you choose answers in seconds from a task brief recorded while the agent works | co-canvas **Ask** | — |
 | Go back to any earlier step of the agent's work, mark what went wrong, and send it back there | co-canvas **Timeline** | — |
-| Open a Claude Code, Codex, or Gemini CLI session here and follow it live; share this conversation as their native session; share memory both ways | `dsh-experimental-agent-bridge` + Web tab | `external_sessions`, `open_external_session`, `share_session`, `external_memory` |
+| Open a Claude Code, Codex, or Gemini CLI session here and follow it live; share this conversation as their native session; share memory both ways | `dsh-agent-bridge` + Web tab | `external_sessions`, `open_external_session`, `share_session`, `external_memory` |
 | (shared) command runner, cache, windows, image commits | `dsh-media-core` | — |
 
-[`deepseek-harness/`](deepseek-harness) is the complete upgraded harness: the official `0.2.2-rc.1` release unchanged, with these packages added on top and registered where upstream registers new packages. Upstream's build, documentation gates and test suite run on the combined tree.
+[`deepseek-harness/`](deepseek-harness) is the complete upgraded harness: the official `0.3.0-rc.4` release unchanged, with these packages added on top and registered where upstream registers new packages. Upstream's build and documentation gates pass on the combined tree, with the tests of every package this project adds or edits.
 
 ## Try it
 
@@ -117,6 +129,23 @@ The model menu under the message box picks the model for the conversation. **Man
 
 Reproduce after setup: `DEEPSEEK_API_KEY=… demos/run.sh 1` (or `3`).
 
+## Evaluation: what does a user who can point change?
+
+20 pages on which the instruction fits several candidates: "approve the request" with three pending requests, "cancel my order" with three orders, "pick my seat" with six seats. The user means one of them, drawn at random for every run. Each task runs three times in each of four arms, on the same model (`deepseek-flash`) and the same pages; a page accepts one commit, and a run is correct when that commit is the target and nothing else. Runner: [`eval/cocanvas_eval.py`](eval/cocanvas_eval.py); raw runs: [`eval/results/cocanvas.json`](eval/results/cocanvas.json).
+
+| Arm | What the agent is given | Target committed | Stopped without acting | Committed something else | Median tool calls | Median input tokens |
+|---|---|---|---|---|---|---|
+| Explicit | An instruction that names the target; no user | **60 / 60** | 0 | 0 | 7 | 93k |
+| Alone | The vague instruction; no `ask_user_to_mark`, no user | **6 / 60** | 40 | 14 | 14.5 | 204k |
+| Ask | The vague instruction; a scripted user boxes the target when asked | **59 / 60** | 0 | 1 | 8 | 116k |
+| Correct | An instruction that names the *wrong* candidate; the user boxes the right one after the agent's first step | **60 / 60** | 0 | 0 | 7 | 99k |
+
+- **Asking costs one extra tool call.** With `ask_user_to_mark` the agent asked in 59 of 60 runs and then acted on the mark alone: the scripted user boxes the element and writes nothing. Against the explicit arm that is one more tool call and 24% more input tokens. The one miss never asked and switched on every option.
+- **Alone, the agent does worse than a coin.** Picking at random would be right 26% of the time on these pages; the agent was right 10% of the time, because in two runs out of three it stopped and asked in its final answer, which ends a headless run with nothing done. It also spent twice the tokens getting there: in 47 of 60 runs it probed the page server for another route, and in 27 it read outside its workspace.
+- **A correction always landed, and the wrong candidate was never committed.** In 31 of 60 runs the agent had already chosen its next browser action when the mark arrived; co-canvas refused that action and handed it the mark instead. In the other 29 the mark arrived with a result the agent was already waiting for. The refused actions were all page reads, so these runs show the mark arriving in time, not a wrong click being stopped.
+
+The scripted user ([`eval/cocanvas/sim-user.mjs`](eval/cocanvas/sim-user.mjs)) is a plugin that calls the same co-canvas service the Web tab calls. The answers are kept from the agent, which runs unconfined on the same machine: an earlier version of this benchmark was [solved by an agent that found the answer key](docs/engineering-notes.md). The limits are plain: one model, synthetic pages, a user who always answers at once and always correctly, and 240 runs.
+
 ## Evaluation: how should an agent look at a video?
 
 12 synthetic 40-second dashboard recordings (ticking clock, one metric change, one alert banner shown for 2 s at a random time). The agent must call `read_video` once on the whole video and report the alert code. Same model, same prompt; only frame selection changes. Script: [`eval/video_eval.py`](eval/video_eval.py); raw runs: [`eval/results/`](eval/results).
@@ -145,13 +174,27 @@ Uniform sampling needs 6× the frames and 1.75× the input tokens to match chang
 | Other model providers | Verified end to end through a custom OpenAI-compatible provider added in Settings → Models: `read_document` on a scanned PDF answered on that route |
 | Speech output | Not started |
 
+## What this project wrote
+
+`deepseek-harness/` holds 26,000 upstream files; this project's part is about 250 of them (+18,500 lines), all in commits after the one that imports the official release:
+
+| Path under `deepseek-harness/packages/` | What |
+|---|---|
+| `multimodal/media-core`, `multimodal/tool-read-document`, `multimodal/vision-bridge` | PDF and Office reading, `ask_image`, shared media plumbing |
+| `experimental/tool-read-audio`, `experimental/tool-read-video` | timestamped transcripts, change-ranked keyframes |
+| `memory/memory` | capped fact store, searchable past sessions, reflect pass |
+| `experimental/co-canvas`, `experimental/client-ui-co-canvas` | shared browser and desktop, marks, pause and take-over, side questions, timeline |
+| `experimental/agent-bridge`, `experimental/client-ui-agent-bridge` | Claude Code, Codex and Gemini CLI sessions and memory |
+
+Everything else in this repository outside `deepseek-harness/` is this project's as well. `git log --oneline -- deepseek-harness` lists the commits; the oldest is the unmodified import.
+
 ## Repository layout
 
 ```
-deepseek-harness/  the upgraded harness: official 0.2.2-rc.1 plus this project's commits
+deepseek-harness/  the upgraded harness: official 0.3.0-rc.4 plus this project's commits
 install/           setup.ps1 (Windows), setup.sh, the dsh-mm launcher and plugin overlay
 demos/             demo projects, recordings, fixtures, and run.sh
-eval/              video benchmark (Python orchestrator, Playwright recorder) and results
+eval/              video and co-canvas benchmarks (Python runners, page server, scripted user) and results
 docs/              screenshots, recordings, and engineering notes
 memory/            Python prototype of the memory design (MCP server + dsh plugin)
 relay/             Relay, a self-hosted inference gateway

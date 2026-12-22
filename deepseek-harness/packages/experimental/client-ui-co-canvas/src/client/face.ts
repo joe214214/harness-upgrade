@@ -1,6 +1,6 @@
 /** Injected co-canvas actions and observable state. */
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
-import type { CanvasControl, CanvasFrame, CanvasInput, CanvasMark, CanvasState, MarkInput, ModelChoice } from '@deepseek-ai/dsh-experimental-co-canvas/types'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { CanvasControl, CanvasFrame, CanvasInput, CanvasMark, CanvasState, MarkInput, ModelChoice } from '@deepseek-ai/dsh-co-canvas/types'
 
 /** Host actions and live sources for one co-canvas tab. */
 export interface CanvasInjected {

@@ -3,7 +3,7 @@ description: "The experimental read_audio tool: timestamped transcripts of audio
 kind: "package-reference"
 ---
 
-# @deepseek-ai/dsh-experimental-tool-read-audio
+# @deepseek-ai/dsh-tool-read-audio
 
 English | [中文](README.zh.md)
 
@@ -32,7 +32,7 @@ Mount the plugin next to a filesystem backend, the subprocess service, and a spe
 ```yaml
 - insert:
     - id: tool-read-audio
-      name: '@deepseek-ai/dsh-experimental-tool-read-audio'
+      name: '@deepseek-ai/dsh-tool-read-audio'
 ```
 
 ### What each call does
@@ -132,7 +132,7 @@ Prefix-stable while the tool's visibility is unchanged; it sits in the cached sy
 
 #### What the model sees
 
-The model sees the generated [`read_audio` schema](../../../docs/tool-catalog.md#deepseek-aidsh-experimental-tool-read-audio): a required `file_path` and optional `start` and `end` timestamps.
+The model sees the generated [`read_audio` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-read-audio): a required `file_path` and optional `start` and `end` timestamps.
 
 #### Token effect
 
