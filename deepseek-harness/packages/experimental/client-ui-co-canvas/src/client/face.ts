@@ -16,7 +16,7 @@ export interface CanvasInjected {
   readonly answer: (questionId: string) => Promise<void>
   /** Send the draft marks to the agent as instructions, with the user's text attached. */
   readonly send: (note: string) => Promise<void>
-  /** Ask the side-question model about the undelivered marks, or about marks on a timeline step. */
+  /** Ask the side-question model about the undelivered marks, or about marks on a recorded step. */
   readonly ask: (question: string, step?: string, marks?: readonly MarkInput[]) => Promise<string>
   /** Models that can answer side questions. */
   readonly askModels: () => Promise<ModelChoice[]>
@@ -24,9 +24,9 @@ export interface CanvasInjected {
   readonly setPauseOnAsk: (on: boolean) => Promise<void>
   /** Correct the task brief's goal; empty returns to following the user's requests. */
   readonly editGoal: (goal: string) => Promise<void>
-  /** The screen after one timeline step. */
+  /** The screen after one recorded step. */
   readonly stepFrame: (step: string) => Promise<CanvasFrame>
-  /** Send the agent back to a timeline step with marks and a note. */
+  /** Send the agent back to a recorded step with marks and a note. */
   readonly rewind: (step: string, marks: readonly MarkInput[], note: string) => Promise<void>
   /** After a delay, freeze the screen full screen and mark on it. */
   readonly markScreen: (delayMs: number, locale: string, defaultQuestion: string) => Promise<unknown>

@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the plugin next to a filesystem backend, the subprocess service, and, for page images, an attachment store and an image-capable model route. The host needs poppler (`pdfinfo`, `pdftotext`, `pdftoppm`) and, for Office files, LibreOffice (`soffice`); a missing program fails the call with the package to install.
+Mount the plugin next to a filesystem backend, the subprocess service, and, for page images, an attachment store and an image-capable model route. The host needs poppler (`pdfinfo`, `pdftotext`, `pdftoppm`) and, for Office files, either the [Office kit](../../document/office-kit/README.md) service with its engine, which the Web bundle mounts, or LibreOffice (`soffice`); a missing program fails the call with the package to install.
 
 ### Minimal configuration
 
@@ -75,7 +75,7 @@ A route that cannot accept images, or a deployment without an attachment store, 
 ### Pipeline
 
 1. Resolve the path through `ctx.fs` in the Session's working directory and require a regular file.
-2. Office files are converted with `soffice --headless --convert-to pdf` into a private temporary directory with its own LibreOffice profile.
+2. Office files are converted to PDF. When the `officeKit` service is mounted, DOC, DOCX, XLS, XLSX, PPT and PPTX files go to its engine, and the host needs no LibreOffice. When the kit reports that it has no engine, when it is not mounted, and for OpenDocument and RTF files, `soffice --headless --convert-to pdf` converts into a private temporary directory with its own LibreOffice profile. A document the kit's engine rejects fails the call with the kit's error.
 3. `pdfinfo` gives the page count; `pdftotext -layout` gives all pages at once, split on form feeds. The result is cached by the PDF's SHA-256, so a renamed or copied file reuses it.
 4. Selected pages that need images are rendered one at a time with `pdftoppm` and committed with `ctx.attachments.saveImage` before the result is returned.
 
@@ -84,7 +84,7 @@ A route that cannot accept images, or a deployment without an attachment store, 
 | File | Responsibility |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry, config, tool definition, outline, rendering |
-| [`src/pdf.ts`](src/pdf.ts) | poppler and LibreOffice commands, page splitting |
+| [`src/pdf.ts`](src/pdf.ts) | poppler commands, Office conversion through the Office kit or LibreOffice, page splitting |
 
 Shared helpers (command execution, cache, page selection, image commits) live in [`dsh-media-core`](../media-core/README.md).
 

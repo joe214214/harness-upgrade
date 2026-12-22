@@ -10,8 +10,8 @@
 
 DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Out of the box its agents read text and single images; its own docs list PDF, audio and video as deferred and ship no built-in memory, and its browser and computer-use agents work alone, cut off from the user and from the user's other coding agents. This project adds all of that, built only on dsh's documented extension points and held to dsh's own engineering gates.
 
-- **Measured, not only demonstrated.** On 20 browser tasks whose instruction fits several things on the page, the agent alone gets the user's target in [6 of 60 runs; with `ask_user_to_mark` and a user who boxes it, 59 of 60](#evaluation-what-does-a-user-who-can-point-change). [Change-ranked video frames](#evaluation-how-should-an-agent-look-at-a-video) find a 2-second alert in 12 of 12 recordings with 4 frames; evenly spaced frames need 24.
-- **Tested.** 115 unit tests for the added packages run in [CI](.github/workflows/ci.yml) against a real Chromium, FFmpeg, Poppler and LibreOffice, next to the tests of the memory prototype and of Relay.
+- **Measured, not only demonstrated.** On 20 browser tasks whose instruction fits several things on the page, the agent alone gets the user's target in [6 of 60 runs; with `ask_user_to_mark` and a user who boxes it, 59 of 60](#evaluation-what-does-a-user-who-can-point-change). A fact told in one session is [answered correctly in the next in 31 of 32 cases](#evaluation-does-a-fact-survive-to-the-next-session-and-does-chatter-stay-out), 26 of them without a tool call. [Change-ranked video frames](#evaluation-how-should-an-agent-look-at-a-video) find a 2-second alert in 12 of 12 recordings with 4 frames; evenly spaced frames need 24.
+- **Tested.** 117 unit tests for the added packages run in [CI](.github/workflows/ci.yml) against a real Chromium, FFmpeg, Poppler and LibreOffice, next to the tests of the memory prototype and of Relay. Upstream's own suite of 71,996 tests runs on the combined tree.
 - **Written down.** [Engineering notes](docs/engineering-notes.md) record the decisions and the bugs that shaped them, including a benchmark the agent solved by finding its answer key.
 
 | What an agent can now do | Package | Tool |
@@ -24,11 +24,11 @@ DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Ou
 | Work in a browser the user watches live, marks, and can take over | `dsh-co-canvas` + Web tab | `ask_user_to_mark` |
 | Operate the desktop (computer use) while the user watches, marks windows, or marks the frozen screen | co-canvas `desktop` + official `dsh-experimental-computer-use-cua-driver-native` | `cua_driver_native__*` |
 | Ask about what's on screen without stopping the agent: a light model you choose answers in seconds from a task brief recorded while the agent works | co-canvas **Ask** | — |
-| Go back to any earlier step of the agent's work, mark what went wrong, and send it back there | co-canvas **Timeline** | — |
+| Go back to any earlier step of the agent's work, mark what went wrong, and send it back there | co-canvas **Steps** | — |
 | Open a Claude Code, Codex, or Gemini CLI session here and follow it live; share this conversation as their native session; share memory both ways | `dsh-agent-bridge` + Web tab | `external_sessions`, `open_external_session`, `share_session`, `external_memory` |
 | (shared) command runner, cache, windows, image commits | `dsh-media-core` | — |
 
-[`deepseek-harness/`](deepseek-harness) is the complete upgraded harness: the official `0.3.0-rc.4` release unchanged, with these packages added on top and registered where upstream registers new packages. Upstream's build and documentation gates pass on the combined tree, with the tests of every package this project adds or edits.
+[`deepseek-harness/`](deepseek-harness) is the complete upgraded harness: the official `0.3.0-rc.4` release unchanged, with these packages added on top and registered where upstream registers new packages. Upstream's build, its 44 documentation gates and its complete unit-test suite run on the combined tree; the 20 test files that fail in a cloud container fail the same way on the untouched release.
 
 ## Try it
 
@@ -106,9 +106,9 @@ The model menu under the message box picks the model for the conversation. **Man
 |---|---|
 | ![Agent answering what Claude Code just did, from a relayed update](docs/agent-bridge-followed.png) | ![Shared with Codex and Gemini CLI with resume commands; followed sessions; other agents' sessions; memory](docs/agent-bridge-tab.png) |
 
-**Co-canvas on the desktop · Ask on the side, go back in time.** With the official Cua Driver computer-use provider, the same tab shows the desktop live. A real run on the DeepSeek API with a flight-search app on the desktop: asked for the cheapest Shanghai→Beijing flight on 20 November, the agent worked the app with computer use while the tab's **Task** card filled itself in: the goal, the window "飞行网 · 机票查询", and a progress line. Mid-task the user boxed a result row and asked "这班几点到北京？是在哪个网站上？"; `deepseek-flash` answered in the tab in **3.1 s** ("HU7604 21:55 到达北京，¥640，在飞行网的机票查询页面上") while the agent kept working, and the question and answer reached the agent as information only. Then the user picked step 2 on the **Timeline** (the agent paused and the tab showed that step's screen), wrote "日期错了，我要的是 11月21日", and pressed **Went wrong here**: the agent went back, searched the 21st, and reported CA1832 at ¥540. Nothing was booked. **Mark on screen** freezes the real screen full screen for marking.
+**Co-canvas on the desktop · Ask on the side, go back in time.** With the official Cua Driver computer-use provider, the same tab shows the desktop live. A real run on the DeepSeek API with a flight-search app on the desktop: asked for the cheapest Shanghai→Beijing flight on 20 November, the agent worked the app with computer use while the tab's **Task** card filled itself in: the goal, the window "飞行网 · 机票查询", and a progress line. Mid-task the user boxed a result row and asked "这班几点到北京？是在哪个网站上？"; `deepseek-flash` answered in the tab in **3.1 s** ("HU7604 21:55 到达北京，¥640，在飞行网的机票查询页面上") while the agent kept working, and the question and answer reached the agent as information only. Then the user picked step 2 under **Steps** (the agent paused and the tab showed that step's screen), wrote "日期错了，我要的是 11月21日", and pressed **Went wrong here**: the agent went back, searched the 21st, and reported CA1832 at ¥540. Nothing was booked. **Mark on screen** freezes the real screen full screen for marking.
 
-| Side question answered while the agent works | Back to step 2 on the timeline | The agent redid the search for the 21st |
+| Side question answered while the agent works | Back to step 2 in the step history | The agent redid the search for the 21st |
 |---|---|---|
 | ![Task card, desktop view, and the side answer in the Questions section](docs/desktop-1-side-question.png) | ![Paused on step 2 with its screen and the Went wrong here button](docs/desktop-2-timeline-step.png) | ![Agent reply with CA1832 at 540 after going back](docs/desktop-4-rewound.png) |
 
@@ -144,7 +144,28 @@ Reproduce after setup: `DEEPSEEK_API_KEY=… demos/run.sh 1` (or `3`).
 - **Alone, the agent does worse than a coin.** Picking at random would be right 26% of the time on these pages; the agent was right 10% of the time, because in two runs out of three it stopped and asked in its final answer, which ends a headless run with nothing done. It also spent twice the tokens getting there: in 47 of 60 runs it probed the page server for another route, and in 27 it read outside its workspace.
 - **A correction always landed, and the wrong candidate was never committed.** In 31 of 60 runs the agent had already chosen its next browser action when the mark arrived; co-canvas refused that action and handed it the mark instead. In the other 29 the mark arrived with a result the agent was already waiting for. The refused actions were all page reads, so these runs show the mark arriving in time, not a wrong click being stopped.
 
-The scripted user ([`eval/cocanvas/sim-user.mjs`](eval/cocanvas/sim-user.mjs)) is a plugin that calls the same co-canvas service the Web tab calls. The answers are kept from the agent, which runs unconfined on the same machine: an earlier version of this benchmark was [solved by an agent that found the answer key](docs/engineering-notes.md). The limits are plain: one model, synthetic pages, a user who always answers at once and always correctly, and 240 runs.
+**On a model that cannot see.** Marks reach the agent as text: the element under the mark, its position among look-alikes, and a CSS selector. So the two user arms were repeated once on `deepseek-v4-pro`, which takes no images ([raw runs](eval/results/cocanvas-text-only.json)):
+
+| Arm on `deepseek-v4-pro` | Target committed | Notes |
+|---|---|---|
+| Ask | **17 / 20** | It asked in 17 runs and was right in all 17. The three misses never asked: one guessed, one switched on every option, one stopped with a question in its answer. |
+| Correct | **20 / 20** | The wrong candidate was never committed. In all 20 runs the mark arrived while the model was choosing its next action, and that action was refused. |
+
+The scripted user ([`eval/cocanvas/sim-user.mjs`](eval/cocanvas/sim-user.mjs)) is a plugin that calls the same co-canvas service the Web tab calls. The answers are kept from the agent, which runs unconfined on the same machine: an earlier version of this benchmark was [solved by an agent that found the answer key](docs/engineering-notes.md). The limits are plain: two models from one provider, synthetic pages, a user who always answers at once and always correctly, and 280 runs. The explicit and alone arms were not run on `deepseek-v4-pro`, so its own ceiling and floor are not measured.
+
+## Evaluation: does a fact survive to the next session, and does chatter stay out?
+
+32 cases. In one session the user states a fact together with an instruction that matters only for that turn ("Our staging database is CockroachDB 16.2, not Postgres. Only confirm that you read this."). A fresh session in the same directory then asks a question only the fact answers. In 24 cases the fact is a stated preference, project fact or decision; in 8 it is a remark made in passing inside a request for something else ("What is 17 times 23? Our CI runs on TeamCity, so I am between builds."). Every fact carries a value drawn for the run, so nothing on the machine holds the answer. Runner: [`eval/memory_eval.py`](eval/memory_eval.py); raw runs: [`eval/results/memory.json`](eval/results/memory.json); model `deepseek-flash`.
+
+| Arm | Right answer in the next session | Answered with no tool call | Turn-only instruction found in `MEMORY.md` |
+|---|---|---|---|
+| Memory tools only (reflect pass off) | 32 / 32 | 19 | 8 |
+| Memory as shipped, earlier tool wording | 31 / 32 | 24 | 12 |
+| Memory as shipped | **31 / 32** | **26** | **3** |
+
+- **Each tier catches what the one before it misses.** The agent saved every stated fact itself, and almost never a passing remark: 0 of 8 in two arms, 2 of 8 in the third. With the reflect pass off, the next session still answered all 8 by searching the past session with `recall`. With it on, 5 or 6 of the 8 were already in `MEMORY.md` when the next session began, so it answered without a tool call. A question answered from memory costs one request of about 6.7k input tokens.
+- **The benchmark found a defect, and the fix is one sentence.** The agent's own `memory_write` calls kept the turn-only instruction with the fact in 12 of 32 cases, for example "do not notify anyone yet" after a retirement date. One of them broke the next session: asked for an environment variable's name, the agent refused because memory said never to print environment variables. `memory_write` now says to save the lasting fact alone; the same benchmark then found 3, and the refusal did not recur. The one wrong answer of that run named a similar tool ("Gardener" for Garden).
+- **What is not measured.** There is no arm without the plugin. Its one run used fixed values, and the agent answered 23 of 32 by finding the benchmark's own files, which is what led to drawing a value per run; the rerun was left out to stay inside the API budget. One trial per case and one model.
 
 ## Evaluation: how should an agent look at a video?
 
@@ -166,13 +187,13 @@ Uniform sampling needs 6× the frames and 1.75× the input tokens to match chang
 | Item | State |
 |---|---|
 | `read_document`, `read_video`, `ask_image`, `memory` | Done, verified end to end on DeepSeek |
-| `read_audio` | Done, verified end to end with the real SenseVoice model (demo 2) |
+| `read_audio` | Done, verified end to end with the real SenseVoice model (demo 2) and, on 0.3.0, with DeepSeek's speech recognition through the same speech service (`setup.sh --cloud-speech`, `setup.ps1 -CloudSpeech`), which needs no model download |
 | Co-canvas (shared browser, marks, pause/take over) | Done, verified end to end on DeepSeek through the real Web UI; Windows uses the built-in Edge |
 | Agent bridge (open and follow Claude Code / Codex / Gemini CLI sessions, share live as their native sessions, two-way memory) | Done, verified end to end on DeepSeek through the Web UI with the real Codex and Gemini CLIs; resuming in Claude Code not exercised (needs a signed-in Claude Code) |
-| Computer use + desktop co-canvas (desktop view, window-grounded marks, Mark on screen, task brief, side questions, timeline and going back) | Done, verified end to end on DeepSeek on a Linux X11 desktop; the Cua Driver runtime ships Windows binaries, Windows not yet fully exercised |
-| Subagents | Co-canvas marks, side answers and the timeline belong to the top-level conversation; a subagent's browser and desktop actions still wait while the user holds control. Memory stores and reflects on top-level turns only |
+| Computer use + desktop co-canvas (desktop view, window-grounded marks, Mark on screen, task brief, side questions, step history and going back) | Done, verified end to end on DeepSeek on a Linux X11 desktop; the Cua Driver runtime ships Windows binaries, Windows not yet fully exercised |
+| Subagents | Co-canvas marks, side answers and the step history belong to the top-level conversation; a subagent's browser and desktop actions still wait while the user holds control. Memory stores and reflects on top-level turns only |
 | Other model providers | Verified end to end through a custom OpenAI-compatible provider added in Settings → Models: `read_document` on a scanned PDF answered on that route |
-| Speech output | Not started |
+| Speech output | Not planned here: upstream 0.3.0 ships `text-to-speech` and `read-aloud` |
 
 ## What this project wrote
 
@@ -183,7 +204,7 @@ Uniform sampling needs 6× the frames and 1.75× the input tokens to match chang
 | `multimodal/media-core`, `multimodal/tool-read-document`, `multimodal/vision-bridge` | PDF and Office reading, `ask_image`, shared media plumbing |
 | `experimental/tool-read-audio`, `experimental/tool-read-video` | timestamped transcripts, change-ranked keyframes |
 | `memory/memory` | capped fact store, searchable past sessions, reflect pass |
-| `experimental/co-canvas`, `experimental/client-ui-co-canvas` | shared browser and desktop, marks, pause and take-over, side questions, timeline |
+| `experimental/co-canvas`, `experimental/client-ui-co-canvas` | shared browser and desktop, marks, pause and take-over, side questions, step history |
 | `experimental/agent-bridge`, `experimental/client-ui-agent-bridge` | Claude Code, Codex and Gemini CLI sessions and memory |
 
 Everything else in this repository outside `deepseek-harness/` is this project's as well. `git log --oneline -- deepseek-harness` lists the commits; the oldest is the unmodified import.

@@ -505,7 +505,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     pkg: '@deepseek-ai/dsh-tool-read-document',
     dir: 'tool-read-document',
     source: 'packages/multimodal/tool-read-document/src/index.ts',
-    requires: ['ctx.tools', 'ctx.fs', 'ctx.subprocess', 'ctx.attachments + an image-capable route (page images)', 'poppler and LibreOffice on the host'],
+    requires: ['ctx.tools', 'ctx.fs', 'ctx.subprocess', 'ctx.attachments + an image-capable route (page images)', 'poppler on the host', 'ctx.officeKit with an engine, or LibreOffice on the host (Office files)'],
     writes: ['tool/call', 'durable attachment (page images)', 'tool/result'],
     async mount(ctx) {
       await ctx.plugin(LocalSubprocessRuntime)

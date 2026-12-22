@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-与文件系统后端、子进程服务一起挂载；需要页面图片时，还需要附件存储和支持图片的模型路由。宿主机需要 poppler（`pdfinfo`、`pdftotext`、`pdftoppm`），Office 文件还需要 LibreOffice（`soffice`）；缺少程序时调用失败，并给出应安装的包。
+与文件系统后端、子进程服务一起挂载；需要页面图片时，还需要附件存储和支持图片的模型路由。宿主机需要 poppler（`pdfinfo`、`pdftotext`、`pdftoppm`），Office 文件还需要带引擎的 [Office kit](../../document/office-kit/README.zh.md) 服务（Web bundle 已挂载）或 LibreOffice（`soffice`）；缺少程序时调用失败，并给出应安装的包。
 
 ### 最小配置
 
@@ -75,7 +75,7 @@ kind: "package-reference"
 ### 流程
 
 1. 通过 `ctx.fs` 在 Session 工作目录中解析路径，并要求是普通文件。
-2. Office 文件用 `soffice --headless --convert-to pdf` 转换到私有临时目录，并使用独立的 LibreOffice profile。
+2. Office 文件先转换为 PDF。挂载了 `officeKit` 服务时，DOC、DOCX、XLS、XLSX、PPT 和 PPTX 文件交给它的引擎，宿主机不需要 LibreOffice。kit 报告没有引擎、未挂载 kit，以及 OpenDocument 和 RTF 文件，则用 `soffice --headless --convert-to pdf` 转换到私有临时目录，并使用独立的 LibreOffice profile。kit 的引擎拒绝的文档会让调用以 kit 的错误失败。
 3. `pdfinfo` 给出页数；`pdftotext -layout` 一次给出所有页，按换页符切分。结果按 PDF 的 SHA-256 缓存，重命名或复制的文件可直接复用。
 4. 需要图片的已选页逐页用 `pdftoppm` 渲染，并在返回结果前通过 `ctx.attachments.saveImage` 持久化。
 
@@ -84,7 +84,7 @@ kind: "package-reference"
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口、配置、工具定义、大纲、渲染 |
-| [`src/pdf.ts`](src/pdf.ts) | poppler 与 LibreOffice 命令、分页 |
+| [`src/pdf.ts`](src/pdf.ts) | poppler 命令、经 Office kit 或 LibreOffice 的 Office 转换、分页 |
 
 共享辅助（命令执行、缓存、页码选择、图片持久化）位于 [`dsh-media-core`](../media-core/README.zh.md)。
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install the upgraded DeepSeek Harness in deepseek-harness/ (dependencies + build) and a `dsh-mm` command.
-#   install/setup.sh [--root DIR]     (default DIR: the folder that contains this repository)
+#   install/setup.sh [--root DIR] [--cloud-speech]     (default DIR: the folder that contains this repository)
+#   --cloud-speech makes read_audio and read_video use DeepSeek's speech recognition instead of the local model.
 #   DIR/data holds memory, speech models, the browser profile and the dsh-mm launcher;
 #   DIR/dsh-home holds DSH sessions, settings and logs (DSH_HOME, set by dsh-mm only).
 #   The pnpm package store stays in its usual shared location.
@@ -11,10 +12,12 @@ PNPM_VERSION=11.28.5
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(dirname "$here")"
 root=""
+speech=sensevoice-local
 while [ $# -gt 0 ]; do
   case "$1" in
     --root) root="$2"; shift 2 ;;
-    *) echo "usage: $0 [--root DIR]" >&2; exit 2 ;;
+    --cloud-speech) speech=deepseek-asr; shift ;;
+    *) echo "usage: $0 [--root DIR] [--cloud-speech]" >&2; exit 2 ;;
   esac
 done
 dsh="$repo/deepseek-harness"
@@ -44,7 +47,7 @@ if [ ${#missing[@]} -gt 0 ]; then
   else echo "  install with: sudo apt install poppler-utils ffmpeg"; fi
   echo "  (the tools that need them report this at call time; everything else works)"
 fi
-have soffice || echo "  optional: LibreOffice (soffice) lets read_document open .docx/.pptx/.xlsx"
+have soffice || echo "  optional: LibreOffice (soffice) lets read_document open OpenDocument files, and Office files in dsh-mm headless; the Web UI converts .docx/.pptx/.xlsx with its own engine"
 
 mkdir -p "$install_dir" "$dsh_home"
 step "Installing dependencies (a few minutes the first time)"
@@ -57,7 +60,10 @@ step "Building (about 3 minutes)"
 step "Choosing the co-canvas browser"
 # CO_CANVAS_CHROMIUM or an installed Chrome is used directly; otherwise Playwright downloads its own Chromium once.
 # The window is visible so the user can mark the page in it; a machine without a display keeps it headless.
-if [ "$(uname)" = Darwin ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then window="headless: false"; else window="headless: true"; fi
+# Without a display there is no desktop to show or operate, so the desktop surface and the computer-use
+# tools stay off: their definitions would ride on every request and every call would fail.
+if [ "$(uname)" = Darwin ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then window="headless: false"; desktop=true; drop_computer_use=""
+else window="headless: true"; desktop=false; drop_computer_use="/@COMPUTER-USE-BEGIN@/,/@COMPUTER-USE-END@/d"; fi
 if [ -n "${CO_CANVAS_CHROMIUM:-}" ]; then
   browser="        executablePath: $CO_CANVAS_CHROMIUM\n        $window"
 elif have google-chrome || [ -d "/Applications/Google Chrome.app" ]; then
@@ -70,7 +76,7 @@ else
 fi
 
 step "Writing the plugin overlay and the dsh-mm launcher"
-sed -e "s#@DSH@#$dsh#g" -e "s#@DATA@#$install_dir#g" -e "s#^@BROWSER@\$#$browser#" "$here/overlay.yml.in" > "$install_dir/overlay.yml"
+sed -e "$drop_computer_use" -e "s#@DSH@#$dsh#g" -e "s#@DATA@#$install_dir#g" -e "s#@DESKTOP@#$desktop#" -e "s#@SPEECH@#$speech#" -e "s#^@BROWSER@\$#$browser#" "$here/overlay.yml.in" > "$install_dir/overlay.yml"
 # The user's own overrides; created once, never overwritten.
 [ -f "$install_dir/overlay.local.yml" ] || cp "$here/overlay.local.yml.in" "$install_dir/overlay.local.yml"
 mkdir -p "$install_dir/bin"

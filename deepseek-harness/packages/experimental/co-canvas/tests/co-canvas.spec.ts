@@ -139,7 +139,7 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     ctx.tools.register(plain('read', () => {}))
     if (llm !== undefined) ctx.provide('llm', llm)
     await ctx.plugin(CoCanvas, {
-      executablePath, userDataDir: dir, dataDir: join(dir, 'data'), debugPort: await freePort(), viewportWidth: 600, viewportHeight: 400, timelineSettleMs: 0,
+      executablePath, userDataDir: dir, dataDir: join(dir, 'data'), debugPort: await freePort(), viewportWidth: 600, viewportHeight: 400, historySettleMs: 0,
     })
     const canvas = ctx.get('coCanvas')!
     await canvas.browser.page!.setContent(`<div><button>Save</button></div>
@@ -482,11 +482,11 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     await call('mcp__playwright-mcp__browser_navigate', { url: 'https://shop.test/plans' }, agent)
     await call('browser_click', { element: 'Submit order button', ref: 'e12' }, agent)
     await call('read', {}, agent)
-    const state = await settled(canvas, s => s.timeline.length === 2 && s.brief?.progress !== '')
-    expect(state.timeline.map(s => [s.index, s.tool, s.irreversible])).toEqual([[1, 'browser_navigate', false], [2, 'browser_click', true]])
-    expect(state.timeline[1]!.action).toBe('element="Submit order button" ref="e12"')
+    const state = await settled(canvas, s => s.steps.length === 2 && s.brief?.progress !== '')
+    expect(state.steps.map(s => [s.index, s.tool, s.irreversible])).toEqual([[1, 'browser_navigate', false], [2, 'browser_click', true]])
+    expect(state.steps[1]!.action).toBe('element="Submit order button" ref="e12"')
     expect(state.brief).toMatchObject({ goal: 'Order plan B', progress: 'plan chosen, about to submit', steps: 2 })
-    const frame = await canvas.stepFrame(state.timeline[0]!.id)
+    const frame = await canvas.stepFrame(state.steps[0]!.id)
     expect(frame).toMatchObject({ width: 600, height: 400 })
     expect(Buffer.from(frame.data, 'base64').subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]))
     expect(state.busy).toBe(true)
@@ -504,7 +504,7 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     const { agent } = steeredAgent(ctx)
     await call('browser_click', { element: 'Plans' }, agent)
     await call('read', {}, agent)
-    const step = (await settled(canvas, s => s.timeline.length === 1)).timeline[0]!
+    const step = (await settled(canvas, s => s.steps.length === 1)).steps[0]!
     await canvas.ask('What page was this?', step.id, [{ shape: 'box', rect: { x: 10, y: 10, width: 50, height: 20 }, note: 'here' }])
     const state = await settled(canvas, s => s.answers.at(-1)?.status === 'done')
     expect(state.answers.at(-1)).toMatchObject({ step: 1, marks: 1, answer: 'That was the plans page.' })
@@ -517,7 +517,7 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     await call('browser_click', { element: 'Plan A' }, agent)
     await call('browser_click', { element: 'Submit order' }, agent)
     await call('read', {}, agent)
-    const steps = (await settled(canvas, s => s.timeline.length === 2)).timeline
+    const steps = (await settled(canvas, s => s.steps.length === 2)).steps
     canvas.setControl('paused')
     await canvas.rewind(steps[0]!.id, [{ shape: 'point', rect: { x: 40, y: 30, width: 0, height: 0 } }], 'I wanted Plan B, not A')
     expect((await settled(canvas, () => true)).control).toBe('agent')
@@ -533,7 +533,7 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     expect(steered[0]!.source).toMatchObject({ kind: 'dsh-co-canvas', summary: 'Back to step 1: I wanted Plan B, not A' })
   }, 60_000)
 
-  it('keeps marks, side answers and the timeline for the top-level conversation while a subagent works the browser', async () => {
+  it('keeps marks, side answers and the step history for the top-level conversation while a subagent works the browser', async () => {
     const llm = scriptedLlm(() => 'ok')
     const { ctx, canvas, clicks, call } = await setup(llm)
     const parent = steeredAgent(ctx, 'sess-parent')
@@ -547,7 +547,7 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     expect(text(childClick)).toBe('')
     expect(text(await call('read', {}, child.agent))).toBe('')
     expect(clicks).toHaveLength(1)
-    expect((await settled(canvas, () => true)).timeline).toHaveLength(0)
+    expect((await settled(canvas, () => true)).steps).toHaveLength(0)
     await canvas.ask('What is this?')
     await settled(canvas, s => s.answers.at(-1)?.status === 'done')
     expect(child.sent).toHaveLength(0)

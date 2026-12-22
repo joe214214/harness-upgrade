@@ -748,7 +748,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
-        signature: 'readonly timeline: Timeline',
+        signature: 'readonly history: StepHistory',
         description: 'Screens after the agent\'s browser and desktop actions.',
         parameters: [],
       },
@@ -773,8 +773,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote async ask(question: string, step?: string, marks?: readonly MarkInput[]): Promise<string>',
-        description: 'Ask a light model about the screen without stopping the agent. On the live view the draft marks are the subject, and the agent never receives them as instructions; on a timeline step, the marks drawn on that step\'s frame are. The question and answer are then left for the agent at its next step, without waking it or asking it to reply.',
-        parameters: [{ name: 'question', description: 'the user\'s question.' }, { name: 'step', description: 'timeline step the marks were drawn on; omitted for the live view.' }, { name: 'marks', description: 'marks on that step\'s frame, in its coordinates.' }],
+        description: 'Ask a light model about the screen without stopping the agent. On the live view the draft marks are the subject, and the agent never receives them as instructions; on a recorded step, the marks drawn on that step\'s frame are. The question and answer are then left for the agent at its next step, without waking it or asking it to reply.',
+        parameters: [{ name: 'question', description: 'the user\'s question.' }, { name: 'step', description: 'recorded step the marks were drawn on; omitted for the live view.' }, { name: 'marks', description: 'marks on that step\'s frame, in its coordinates.' }],
         returns: 'the answer\'s id; its text arrives through `follow`.',
       },
       {
@@ -800,7 +800,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote async stepFrame(step: string): Promise<CanvasFrame>',
-        description: 'The screen after one timeline step.',
+        description: 'The screen after one recorded step.',
         parameters: [{ name: 'step', description: 'step id.' }],
         returns: 'the frame.',
         throws: ['RemoteError when the step is no longer kept.'],
@@ -8170,7 +8170,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CanvasState',
-    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly timeline: readonly TimelineStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n}',
+    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly steps: readonly CanvasStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n}',
+  },
+  {
+    name: 'CanvasStep',
+    declaration: 'export interface CanvasStep {\n    readonly id: string;\n    readonly index: number;\n    readonly at: number;\n    readonly surface: CanvasSurface;\n    readonly tool: string;\n    readonly action: string;\n    readonly app: string;\n    readonly window: string;\n    readonly url: string;\n    readonly irreversible: boolean;\n}',
   },
   {
     name: 'CanvasSurface',
@@ -13313,8 +13317,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface StallProfileSummary {\n    readonly id: InspectorId<\'StallProfileId\'>;\n    readonly capturedAt: number;\n    readonly durationMs: number;\n}',
   },
   {
+    name: 'StepHistory',
+    declaration: 'export class StepHistory {\n    constructor(private readonly dir: string, private readonly maxSteps: number);\n    async record(input: StepInput, frame: CanvasFrame): Promise<CanvasStep>;\n    list(): CanvasStep[];\n    get(id: string): CanvasStep | undefined;\n    after(id: string): CanvasStep[];\n    async frame(id: string): Promise<CanvasFrame | undefined>;\n    async crops(id: string, marks: readonly MarkInput[], margin: number): Promise<Buffer[]>;\n}',
+  },
+  {
     name: 'StepInput',
-    declaration: 'export type StepInput = Omit<TimelineStep, \'id\' | \'index\' | \'irreversible\'>;',
+    declaration: 'export type StepInput = Omit<CanvasStep, \'id\' | \'index\' | \'irreversible\'>;',
   },
   {
     name: 'StopShareRequest',
@@ -13817,16 +13825,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TimedUserQuestionResult = AskUserQuestionAnswer | {\n    pending: true;\n    callId: ToolCallId;\n};',
   },
   {
-    name: 'Timeline',
-    declaration: 'export class Timeline {\n    constructor(private readonly dir: string, private readonly maxSteps: number);\n    async record(input: StepInput, frame: CanvasFrame): Promise<TimelineStep>;\n    list(): TimelineStep[];\n    get(id: string): TimelineStep | undefined;\n    after(id: string): TimelineStep[];\n    async frame(id: string): Promise<CanvasFrame | undefined>;\n    async crops(id: string, marks: readonly MarkInput[], margin: number): Promise<Buffer[]>;\n}',
-  },
-  {
     name: 'TimelineInstallation',
     declaration: 'export interface TimelineInstallation {\n    readonly scope: ScopeKey | undefined;\n}',
-  },
-  {
-    name: 'TimelineStep',
-    declaration: 'export interface TimelineStep {\n    readonly id: string;\n    readonly index: number;\n    readonly at: number;\n    readonly surface: CanvasSurface;\n    readonly tool: string;\n    readonly action: string;\n    readonly app: string;\n    readonly window: string;\n    readonly url: string;\n    readonly irreversible: boolean;\n}',
   },
   {
     name: 'ToastOptions',

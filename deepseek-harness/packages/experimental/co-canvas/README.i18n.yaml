@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/co-canvas/README.md
 /:
-  en: b8f33267e0939b1a
-  zh: 101b4c03d176379e
+  en: d598e410db36e3e8
+  zh: 9b977746d7816f65
 /deepseek-ai-dsh-co-canvas:
   en: 2a81072d1b45fbb2
   zh: 5b3379aa2a9cf6a8
 /deepseek-ai-dsh-co-canvas/summary:
-  en: 8dc9ee81de393eb0
-  zh: 87d25a3c9c66fd55
+  en: df99648d93bbc1b3
+  zh: ac114c17748c6389
 /deepseek-ai-dsh-co-canvas/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-co-canvas/use-this-package:
-  en: 4f453924cfe09ae5
-  zh: 3785633a33592cc6
+  en: f186a0745f47d8a3
+  zh: 37a3f6a26e07ff93
 /deepseek-ai-dsh-co-canvas/understand-the-implementation:
   en: a8ea90f5f789672c
   zh: 4ed0861911abaf5d
@@ -42,17 +42,17 @@
   en: 0a6a504701031823
   zh: 7fd30191a452e494
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/side-questions:
-  en: 60dc396260668abe
-  zh: 9c591abc84010b55
-/deepseek-ai-dsh-co-canvas/understand-the-implementation/timeline-and-going-back:
-  en: d2f73c2418935242
-  zh: 9b29849520f60311
+  en: 9c32c12df097df9b
+  zh: d3a66979a3953759
+/deepseek-ai-dsh-co-canvas/understand-the-implementation/step-history-and-going-back:
+  en: df704b2c095eca81
+  zh: db04c26ea5ac0405
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/subagents:
-  en: 44785a23d229d1c0
-  zh: 128e4fdcede5c783
+  en: e32b94242495ce43
+  zh: 461a93e04919e4fd
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/source-map:
-  en: cfe252de8538b45a
-  zh: 09f7fd7e3d39b74c
+  en: e622e28fa4d61305
+  zh: f4c774866e89cc0c
 /deepseek-ai-dsh-co-canvas/further-exploration:
   en: ac3c50ab35940b21
   zh: 9ef1a832b78b46f4
@@ -177,8 +177,8 @@
   en: aa6384b12232a60a
   zh: e0d55000e3173f3e
 /deepseek-ai-dsh-co-canvas/known-limitations-and-deferred-work:
-  en: 273f8744d5726085
-  zh: a9b6b96e86fe0750
+  en: 783db9587f6790b7
+  zh: 7d522f8e69d939f6
 /deepseek-ai-dsh-co-canvas/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 9c6918ce849f6c93

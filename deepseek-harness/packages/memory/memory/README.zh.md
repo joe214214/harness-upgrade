@@ -115,7 +115,7 @@ MEMORY.md 原子写入（先写临时文件再重命名）。情景库使用 `no
 ```markdown
 You have a long-term memory that persists across sessions.
 - Facts in <memory> were saved in earlier sessions; rely on them.
-- When the user states a durable preference, convention or decision, save it with memory_write.
+- When the user states a durable preference, convention or decision, save it with memory_write. Save the lasting fact alone: leave out whatever applies only to the current turn or task, such as "not now" or "for this reply only".
 - If memory_write reports memory is full, consolidate with memory_rewrite, then retry.
 - When the user refers to earlier work, recordings or documents that are not in <memory>, search past sessions with recall.
 ```

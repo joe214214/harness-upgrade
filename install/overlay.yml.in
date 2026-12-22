@@ -1,6 +1,7 @@
 # Adds the multimodal, memory, agent-bridge, co-canvas and computer-use packages to a DSH profile (passed with --patch).
 # setup.sh / setup.ps1 fill in the placeholders for the harness path, the data folder (memory, models,
-# browser profile) and the co-canvas browser choice; the browser placeholder occupies a line of its own.
+# browser profile), the co-canvas browser choice and whether the machine has a display; the browser
+# placeholder occupies a line of its own.
 - insert:
     - id: tool-read-document
       name: '@DSH@/packages/multimodal/tool-read-document/src/index.ts'
@@ -9,11 +10,15 @@
     - id: speech-to-text
       name: '@DSH@/packages/experimental/speech-to-text/src/index.ts'
       config:
-        defaultProvider: sensevoice-local
+        # sensevoice-local runs on this machine after a one-time model download; deepseek-asr sends the
+        # audio to DeepSeek's speech recognition, billed by duration to the same API key, and downloads nothing.
+        defaultProvider: @SPEECH@
     - id: speech-to-text-sensevoice
       name: '@DSH@/packages/experimental/speech-to-text-sensevoice/src/index.ts'
       config:
         dataRoot: '@DATA@/sensevoice'
+    - id: speech-to-text-deepseek
+      name: '@DSH@/packages/experimental/speech-to-text-deepseek/src/index.ts'
     - id: tool-read-audio
       name: '@DSH@/packages/experimental/tool-read-audio/src/index.ts'
     - id: tool-read-video
@@ -34,7 +39,7 @@
       config:
         userDataDir: '@DATA@/co-canvas-profile'
         dataDir: '@DATA@/co-canvas'
-        desktop: true
+        desktop: @DESKTOP@
         # Computer-use tools that duplicate the shared browser's or that the agent does not need; about 11K fewer tokens per request.
         hiddenTools: '^cua_driver_native__(browser_\w+|get_browser_state|start_recording|stop_recording|get_recording_state|replay_trajectory|install_ffmpeg|set_agent_cursor_\w+|get_agent_cursor_state|health_report|get_config|set_config|start_session|escalate_session|get_session|list_sessions|get_session_state|end_session|mouse_button_down|mouse_button_up|mouse_drag|parallel_mouse_drag|page)$'
 @BROWSER@
@@ -47,7 +52,9 @@
       config:
         mode: attach
         endpoint: 'http://127.0.0.1:9333'
+    # @COMPUTER-USE-BEGIN@ setup.sh leaves these two out on a machine without a display
     - id: computer-use
       name: '@DSH@/packages/computer-use/computer-use/src/index.ts'
     - id: computer-use-cua-driver-native
       name: '@DSH@/packages/experimental/computer-use-cua-driver-native/src/index.ts'
+    # @COMPUTER-USE-END@

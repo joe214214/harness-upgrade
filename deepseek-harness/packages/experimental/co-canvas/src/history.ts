@@ -1,14 +1,14 @@
 /**
- * The timeline: the screen after each browser or desktop action of the agent, kept on disk so the
+ * The step history: the screen after each browser or desktop action of the agent, kept on disk so the
  * user can go back to a step, mark it, and ask about it or send the agent back to it.
- * @module @deepseek-ai/dsh-co-canvas/timeline
+ * @module @deepseek-ai/dsh-co-canvas/step history
  */
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import { markSvg } from './desktop.ts'
-import type { CanvasFrame, CanvasRect, MarkInput, TimelineStep } from './types.ts'
+import type { CanvasFrame, CanvasRect, MarkInput, CanvasStep } from './types.ts'
 
 /** Words in an action or its target that suggest it cannot be undone. */
 const IRREVERSIBLE = new RegExp('\\b(submit|pay|payment|purchase|buy|checkout|order|place[_ ]order|send|post|publish|delete|remove|confirm|transfer|book)\\b'
@@ -43,21 +43,21 @@ export function describeArgs(args: Readonly<Record<string, unknown>>, max = 160)
 }
 
 /** A step being recorded: everything but its id, index and frame. */
-export type StepInput = Omit<TimelineStep, 'id' | 'index' | 'irreversible'>
+export type StepInput = Omit<CanvasStep, 'id' | 'index' | 'irreversible'>
 
-interface StoredStep extends TimelineStep {
+interface StoredStep extends CanvasStep {
   readonly width: number
   readonly height: number
 }
 
 /** Steps kept in memory, frames on disk under one directory, oldest dropped past the limit. */
-export class Timeline {
+export class StepHistory {
   private readonly steps: StoredStep[] = []
   private next = 1
   private ready: Promise<void> | undefined
 
   /**
-   * @param dir - directory of the frames; emptied when the timeline starts.
+   * @param dir - directory of the frames; emptied when the step history starts.
    * @param maxSteps - most steps kept.
    */
   constructor(private readonly dir: string, private readonly maxSteps: number) {}
@@ -73,7 +73,7 @@ export class Timeline {
    * @param frame - JPEG frame of the screen after the action.
    * @returns the recorded step.
    */
-  async record(input: StepInput, frame: CanvasFrame): Promise<TimelineStep> {
+  async record(input: StepInput, frame: CanvasFrame): Promise<CanvasStep> {
     await this.prepare()
     const step: StoredStep = {
       ...input, id: randomUUID(), index: this.next++, irreversible: looksIrreversible(input.tool, input.action),
@@ -92,7 +92,7 @@ export class Timeline {
    * List the steps for the panel.
    * @returns the steps kept, oldest first.
    */
-  list(): TimelineStep[] {
+  list(): CanvasStep[] {
     return this.steps.map(publicStep)
   }
 
@@ -101,7 +101,7 @@ export class Timeline {
    * @param id - step id.
    * @returns the step, or undefined when it is no longer kept.
    */
-  get(id: string): TimelineStep | undefined {
+  get(id: string): CanvasStep | undefined {
     const step = this.steps.find(s => s.id === id)
     return step === undefined ? undefined : publicStep(step)
   }
@@ -111,7 +111,7 @@ export class Timeline {
    * @param id - step id.
    * @returns the steps recorded after it, oldest first.
    */
-  after(id: string): TimelineStep[] {
+  after(id: string): CanvasStep[] {
     const at = this.steps.findIndex(s => s.id === id)
     return at < 0 ? [] : this.steps.slice(at + 1).map(publicStep)
   }
@@ -142,7 +142,7 @@ export class Timeline {
   }
 }
 
-function publicStep(step: StoredStep): TimelineStep {
+function publicStep(step: StoredStep): CanvasStep {
   const { width: _width, height: _height, ...rest } = step
   return rest
 }
