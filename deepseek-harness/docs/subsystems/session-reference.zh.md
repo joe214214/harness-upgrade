@@ -130,60 +130,11 @@ type SessionReferenceErrorCode =
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
-<a id="ctxagentbridge--agentbridge"></a>
-
-### `ctx.agentBridge` — `AgentBridge`
-
-Owner of followed and shared sessions and of memory sharing.
-
-```ts cordis-catalog
-/**
- * Follow the bridge's state: sessions found, follows, exports, and memory.
- * @param signal - Client observation lifetime.
- * @returns the current state, then each change.
- */
-@Remote({ mode: 'stream' }) async* follow(signal: AbortSignal): AsyncIterable<BridgeState>
-
-/** Rescan the agents' session directories. */
-@Remote refresh(): void
-
-/**
- * Open an external session in a Session and follow it. The agent is asked to summarise where it stands.
- * @param sessionId - DeepSeek Harness Session.
- * @param agent - external agent.
- * @param id - the agent's session id.
- * @throws RemoteError when the Session is not loaded or the external session is not found.
- */
-@Remote open(sessionId: string, agent: ExternalAgent, id: string): void
-
-/**
- * Stop following an external session.
- * @param sessionId - DeepSeek Harness Session.
- * @param agent - external agent.
- * @param id - the agent's session id.
- */
-@Remote unfollow(sessionId: string, agent: ExternalAgent, id: string): void
-
-/**
- * Share a Session live with one agent, or stop sharing it.
- * @param sessionId - DeepSeek Harness Session.
- * @param agent - external agent.
- * @param enabled - whether to share.
- * @throws RemoteError when enabling for a Session that is not loaded.
- */
-@Remote async share(sessionId: string, agent: ExternalAgent, enabled: boolean): Promise<void>
-
-/** Write DeepSeek Harness memory into the other agents now. */
-@Remote syncMemory(): void
-```
-
-Source: [`packages/experimental/agent-bridge/src/index.ts`](../../packages/experimental/agent-bridge/src/index.ts)
-
 <a id="ctxfilereferences--filereferenceservice-abstract-seam"></a>
 
 ### `ctx.fileReferences` — `FileReferenceService` (abstract seam)
 
-Host capability for cancellable file-reference discovery.
+Host capability for cancellable file-reference discovery. The seam owns the `fileReferences` Remote namespace, so every provider exports it.
 
 ```ts cordis-catalog
 /**
@@ -194,32 +145,20 @@ Host capability for cancellable file-reference discovery.
  * @returns deterministic path-only candidates.
  */
 abstract list( agent: Agent, query: string, signal: AbortSignal, ): Promise<FileReferenceCandidate[]>
+
+/**
+ * Remote face of {@link FileReferenceService.list}, exported as `fileReferences/list`.
+ * @param agent - target agent resolved from the Session identity on the wire.
+ * @param query - path text following `@` or `@"`.
+ * @param signal - caller cancellation.
+ * @returns deterministic path-only candidates from the active provider.
+ */
+@Remote('list') remoteList( agent: Agent, query: string, signal: AbortSignal, ): Promise<FileReferenceCandidate[]>
 ```
 
 Types: [Agent](core.zh.md)
 
 Source: [`packages/context/file-reference/src/index.ts`](../../packages/context/file-reference/src/index.ts)
-
-<a id="ctxsessionfilereferences--sessionfilereferences"></a>
-
-### `ctx.sessionFileReferences` — `SessionFileReferences`
-
-Host Remote adapter over the composed file-reference provider.
-
-```ts cordis-catalog
-/**
- * List file and directory candidates for one Agent's working directory.
- * @param agent - target Agent resolved from the Session identity on the wire.
- * @param query - path text following `@` or `@"`.
- * @param signal - caller cancellation.
- * @returns deterministic path-only candidates from the composed provider.
- */
-@Remote list( agent: Agent, query: string, signal: AbortSignal, ): Promise<FileReferenceCandidate[]>
-```
-
-Types: [Agent](core.zh.md)
-
-Source: [`packages/api/session-controller/src/file-references.ts`](../../packages/api/session-controller/src/file-references.ts)
 
 <a id="ctxsessionreferenceresolver--sessionreferenceresolver"></a>
 
@@ -233,8 +172,17 @@ Exact-read consumer that prepares immutable cross-session message context.
  *
  * Discovery runs at keystroke rate, so titles and subagent labels only ever
  * come from projection reads; sessions without either fall back to their id.
+ *
+ * The list names every Session the session index holds, whatever identity the
+ * caller acts for; it is not narrowed to Sessions that caller else can read.
+ * A share viewer therefore learns the id, title, and working-directory path of
+ * each Session on the owner Host, and {@link prepare} reads the snapshot of a
+ * cited Session without asking who cited it. That exposure is a recorded
+ * LiveShare limitation, not a grant: narrowing the list is deferred.
  * @param agent - target agent; self is excluded and its cwd drives ranking.
- * @param query - optional case-insensitive session-id/cwd/title/display-title substring.
+ * @param query - optional search text: label and display title match
+ * fuzzily, session id and working directory as substrings. Matches keep the
+ * working-directory affinity order; relevance breaks ties within it.
  * @param limit - optional positive result cap.
  * @param signal - optional cancellation boundary for host autocomplete teardown.
  * @returns candidates with canonical mention labels and presentation titles.
@@ -246,7 +194,7 @@ async listCandidates( agent: Agent, query: string = '', limit: number = this.con
  * applies, and every candidate carries the canonical mention a host inserts
  * into the prompt draft.
  * @param agent - target agent; self is excluded and its cwd drives ranking.
- * @param query - optional case-insensitive session-id/cwd/title substring.
+ * @param query - optional search text, matched as {@link listCandidates} matches it.
  * @param signal - caller cancellation.
  * @returns mention-carrying candidates in rank order.
  */
