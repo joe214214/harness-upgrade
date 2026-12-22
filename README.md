@@ -144,7 +144,14 @@ Reproduce after setup: `DEEPSEEK_API_KEY=… demos/run.sh 1` (or `3`).
 - **Alone, the agent does worse than a coin.** Picking at random would be right 26% of the time on these pages; the agent was right 10% of the time, because in two runs out of three it stopped and asked in its final answer, which ends a headless run with nothing done. It also spent twice the tokens getting there: in 47 of 60 runs it probed the page server for another route, and in 27 it read outside its workspace.
 - **A correction always landed, and the wrong candidate was never committed.** In 31 of 60 runs the agent had already chosen its next browser action when the mark arrived; co-canvas refused that action and handed it the mark instead. In the other 29 the mark arrived with a result the agent was already waiting for. The refused actions were all page reads, so these runs show the mark arriving in time, not a wrong click being stopped.
 
-The scripted user ([`eval/cocanvas/sim-user.mjs`](eval/cocanvas/sim-user.mjs)) is a plugin that calls the same co-canvas service the Web tab calls. The answers are kept from the agent, which runs unconfined on the same machine: an earlier version of this benchmark was [solved by an agent that found the answer key](docs/engineering-notes.md). The limits are plain: one model, synthetic pages, a user who always answers at once and always correctly, and 240 runs.
+**On a model that cannot see.** Marks reach the agent as text: the element under the mark, its position among look-alikes, and a CSS selector. So the two user arms were repeated once on `deepseek-v4-pro`, which takes no images ([raw runs](eval/results/cocanvas-text-only.json)):
+
+| Arm on `deepseek-v4-pro` | Target committed | Notes |
+|---|---|---|
+| Ask | **17 / 20** | It asked in 17 runs and was right in all 17. The three misses never asked: one guessed, one switched on every option, one stopped with a question in its answer. |
+| Correct | **20 / 20** | The wrong candidate was never committed. In all 20 runs the mark arrived while the model was choosing its next action, and that action was refused. |
+
+The scripted user ([`eval/cocanvas/sim-user.mjs`](eval/cocanvas/sim-user.mjs)) is a plugin that calls the same co-canvas service the Web tab calls. The answers are kept from the agent, which runs unconfined on the same machine: an earlier version of this benchmark was [solved by an agent that found the answer key](docs/engineering-notes.md). The limits are plain: two models from one provider, synthetic pages, a user who always answers at once and always correctly, and 280 runs. The explicit and alone arms were not run on `deepseek-v4-pro`, so its own ceiling and floor are not measured.
 
 ## Evaluation: how should an agent look at a video?
 

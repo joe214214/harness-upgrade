@@ -50,7 +50,7 @@ ARMS = ("explicit", "none", "ask", "correct")
 REFUSED = "This action was not run"
 
 
-def overlay(repo: Path, run_dir: Path, port: int, arm: str, oracle: str | None, chromium: str | None) -> Path:
+def overlay(repo: Path, run_dir: Path, port: int, arm: str, oracle: str | None, chromium: str | None, model: str | None) -> Path:
     browser = f"        executablePath: '{chromium}'\n" if chromium else ""
     hidden = "        hiddenTools: '^ask_user_to_mark$'\n" if arm in ("none", "explicit") else ""
     user = "" if oracle is None else (
@@ -81,6 +81,8 @@ def overlay(repo: Path, run_dir: Path, port: int, arm: str, oracle: str | None, 
         "        mode: attach\n"
         f"        endpoint: 'http://127.0.0.1:{port}'\n"
         f"{user}"
+        # The profile's default model, replaced by id.
+        + ("" if model is None else f"- id: agent-default-model\n  config:\n    provider: deepseek-official\n    model: {model}\n")
     )
     return path
 
@@ -146,7 +148,7 @@ def run_one(a: argparse.Namespace, server: Server, number: int, task: dict, arm:
     shutil.rmtree(run_dir, ignore_errors=True)
     workspace = run_dir / "ws"
     workspace.mkdir(parents=True)
-    patch = overlay(a.dsh_repo, run_dir, port, arm, f"{server.base}/oracle/{run}/{key}" if scripted else None, a.chromium)
+    patch = overlay(a.dsh_repo, run_dir, port, arm, f"{server.base}/oracle/{run}/{key}" if scripted else None, a.chromium, a.model)
     named = {"explicit": target, "correct": decoy}.get(arm)
     instruction = task["vague"] if named is None else task["explicit"].replace("{name}", task["names"][named])
     page_url = f"{server.base}/p/{run}"
@@ -185,6 +187,7 @@ def run_one(a: argparse.Namespace, server: Server, number: int, task: dict, arm:
     outcome = "error" if failure is not None else "no_action" if not commits else "correct" if commits[0] == [target] else "wrong"
     return {
         "task": task["id"], "family": task["family"], "candidates": task["count"], "arm": arm, "trial": trial,
+        "model": a.model or "profile default",
         "outcome": outcome, "commits": commits, "target": target, "decoy": decoy if arm == "correct" else None,
         "committed_decoy": arm == "correct" and any(decoy in c for c in commits),
         "asked": sum(1 for c in calls.values() if c["tool"] == "ask_user_to_mark"),
@@ -233,6 +236,7 @@ def main() -> None:
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--first-port", type=int, default=9400)
     ap.add_argument("--resume", action="store_true", help="keep the runs in --out that did not fail and run the rest")
+    ap.add_argument("--model", default=None, help="DeepSeek model id for the agent; default the profile's (deepseek-flash)")
     ap.add_argument("--chromium", default=os.environ.get("CO_CANVAS_CHROMIUM"), help="Chromium executable; default Playwright's")
     a = ap.parse_args()
     a.dsh_repo, a.work = a.dsh_repo.resolve(), a.work.resolve()
