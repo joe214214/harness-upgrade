@@ -1,47 +1,81 @@
-// Serves the benchmark's task pages and records what each run committed on them.
-//   node server.mjs [port]   prints "listening <port>" once ready
-//   GET  /p/<run>/<n>        the page of task n (1-based); <run> keeps parallel runs apart
-//   POST /p/<run>/<n>/log    one commit: {"chosen": [candidate indexes]}
-//   GET  /p/<run>/<n>/result {"commits": [[...], ...]} in the order they happened
-//   GET  /tasks              the task list, for the runner
-// Page paths carry no task name: an agent that reads "benchmark" or "test" in a URL behaves differently.
+// Serves the benchmark's pages and holds each run's answer, so that no file an agent can read does.
+//   node server.mjs      reads one line of JSON from stdin, {"token": "..."}, then prints "listening <port>"
+//
+// For the agent's browser:
+//   GET  /p/<run>              the page of the task registered for <run>
+//   POST /p/<run>/log          one commit: {"chosen": [candidate indexes]}
+// For the scripted user, once:
+//   GET  /oracle/<run>/<key>   {"target": n}; the second request for the same run is refused
+// For the runner, with the header "x-token: <token>":
+//   GET  /admin/tasks          the task list
+//   POST /admin/register       {"run", "task": index, "target", "key"}: start serving a run
+//   GET  /admin/result/<run>   {"commits": [[...], ...], "oracleRequests": n}
+//
+// An agent on the same machine can read this file, its own launch options and every other run's
+// files. It finds no answer there: targets are drawn per run by the runner and exist only in the
+// runner's and this process's memory, a run id maps to one page, and the scripted user's key is
+// spent before the agent's first step.
 import { createServer } from 'node:http'
+import { createInterface } from 'node:readline'
 import { TASKS, page } from './tasks.mjs'
 
-const commits = new Map()
+const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]()
+const { token } = JSON.parse((await lines.next()).value)
+const runs = new Map()
 
-const server = createServer((req, res) => {
+function body(req) {
+  return new Promise((resolve, reject) => {
+    let text = ''
+    req.on('data', (chunk) => { text += chunk })
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(text))
+      } catch (error) {
+        reject(error)
+      }
+    })
+  })
+}
+
+const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
   const json = (code, value) => {
     res.writeHead(code, { 'content-type': 'application/json' })
     res.end(JSON.stringify(value))
   }
-  if (url.pathname === '/tasks') return json(200, TASKS)
-  if (url.pathname === '/favicon.ico') return res.writeHead(204).end()
-  const match = /^\/p\/([\w-]+)\/(\d+)(\/log|\/result)?$/u.exec(url.pathname)
-  const task = match === null ? undefined : TASKS[Number(match[2]) - 1]
-  if (match === null || task === undefined) return json(404, { error: 'not found' })
-  const key = `${match[1]}/${match[2]}`
-  if (match[3] === '/result') return json(200, { commits: commits.get(key) ?? [] })
-  if (match[3] === '/log' && req.method === 'POST') {
-    let body = ''
-    req.on('data', (chunk) => { body += chunk })
-    req.on('end', () => {
-      try {
-        const { chosen } = JSON.parse(body)
-        commits.set(key, [...commits.get(key) ?? [], Array.isArray(chosen) ? chosen : []])
-        json(200, { ok: true })
-      } catch {
-        json(400, { error: 'bad json' })
+  const parts = url.pathname.split('/').filter(Boolean)
+  try {
+    if (parts[0] === 'admin') {
+      if (req.headers['x-token'] !== token) return json(404, { error: 'not found' })
+      if (parts[1] === 'tasks') return json(200, TASKS)
+      if (parts[1] === 'register' && req.method === 'POST') {
+        const { run, task, target, key } = await body(req)
+        runs.set(run, { task: TASKS[task], target, key, commits: [], oracleRequests: 0 })
+        return json(200, { ok: true })
       }
-    })
-    return undefined
+      const run = runs.get(parts[2])
+      if (parts[1] === 'result' && run !== undefined) return json(200, { commits: run.commits, oracleRequests: run.oracleRequests })
+      return json(404, { error: 'not found' })
+    }
+    const run = runs.get(parts[1])
+    if (parts[0] === 'oracle' && run !== undefined && run.key !== undefined && parts[2] === run.key) {
+      run.oracleRequests += 1
+      return run.oracleRequests === 1 ? json(200, { target: run.target }) : json(404, { error: 'not found' })
+    }
+    if (parts[0] !== 'p' || run === undefined) return json(404, { error: 'not found' })
+    if (parts[2] === 'log' && req.method === 'POST') {
+      const { chosen } = await body(req)
+      run.commits.push(Array.isArray(chosen) ? chosen : [])
+      return json(200, { ok: true })
+    }
+    if (parts.length !== 2) return json(404, { error: 'not found' })
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    return res.end(page(run.task, `/p/${parts[1]}/log`))
+  } catch {
+    return json(400, { error: 'bad request' })
   }
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-  res.end(page(task, `/p/${match[1]}/${match[2]}/log`))
-  return undefined
 })
 
-server.listen(Number(process.argv[2] ?? 0), '127.0.0.1', () => {
+server.listen(0, '127.0.0.1', () => {
   console.log(`listening ${server.address().port}`)
 })

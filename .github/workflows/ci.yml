@@ -37,9 +37,10 @@ jobs:
         run: pnpm run build:native-system
       - name: Browser for co-canvas
         run: pnpm --filter @deepseek-ai/dsh-experimental-co-canvas exec playwright-core install --with-deps chromium
+      # Hosted runners render PDF pages several times slower than a workstation; the default 5 s is too tight there.
       - name: Unit tests
         run: >-
-          pnpm exec vitest run
+          pnpm exec vitest run --testTimeout=30000
           packages/multimodal
           packages/memory/memory
           packages/experimental/co-canvas
