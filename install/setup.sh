@@ -57,7 +57,10 @@ step "Building (about 3 minutes)"
 step "Choosing the co-canvas browser"
 # CO_CANVAS_CHROMIUM or an installed Chrome is used directly; otherwise Playwright downloads its own Chromium once.
 # The window is visible so the user can mark the page in it; a machine without a display keeps it headless.
-if [ "$(uname)" = Darwin ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then window="headless: false"; else window="headless: true"; fi
+# Without a display there is no desktop to show or operate, so the desktop surface and the computer-use
+# tools stay off: their definitions would ride on every request and every call would fail.
+if [ "$(uname)" = Darwin ] || [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then window="headless: false"; desktop=true; drop_computer_use=""
+else window="headless: true"; desktop=false; drop_computer_use="/@COMPUTER-USE-BEGIN@/,/@COMPUTER-USE-END@/d"; fi
 if [ -n "${CO_CANVAS_CHROMIUM:-}" ]; then
   browser="        executablePath: $CO_CANVAS_CHROMIUM\n        $window"
 elif have google-chrome || [ -d "/Applications/Google Chrome.app" ]; then
@@ -70,7 +73,7 @@ else
 fi
 
 step "Writing the plugin overlay and the dsh-mm launcher"
-sed -e "s#@DSH@#$dsh#g" -e "s#@DATA@#$install_dir#g" -e "s#^@BROWSER@\$#$browser#" "$here/overlay.yml.in" > "$install_dir/overlay.yml"
+sed -e "$drop_computer_use" -e "s#@DSH@#$dsh#g" -e "s#@DATA@#$install_dir#g" -e "s#@DESKTOP@#$desktop#" -e "s#^@BROWSER@\$#$browser#" "$here/overlay.yml.in" > "$install_dir/overlay.yml"
 # The user's own overrides; created once, never overwritten.
 [ -f "$install_dir/overlay.local.yml" ] || cp "$here/overlay.local.yml.in" "$install_dir/overlay.local.yml"
 mkdir -p "$install_dir/bin"

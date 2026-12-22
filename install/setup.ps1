@@ -113,7 +113,7 @@ $dataFwd = $InstallDir -replace '\\', '/'
 $overlay = Join-Path $InstallDir 'overlay.yml'
 # Co-canvas opens a visible window of the Microsoft Edge that ships with Windows, so no browser download is needed;
 # the user marks the page directly in that window.
-$text = (Get-Content -Raw (Join-Path $Here 'overlay.yml.in')).Replace('@DSH@', $dshFwd).Replace('@DATA@', $dataFwd) -replace '(?m)^@BROWSER@\r?$', "        channel: msedge`n        headless: false"
+$text = (Get-Content -Raw (Join-Path $Here 'overlay.yml.in')).Replace('@DSH@', $dshFwd).Replace('@DATA@', $dataFwd).Replace('@DESKTOP@', 'true') -replace '(?m)^@BROWSER@\r?$', "        channel: msedge`n        headless: false"
 [IO.File]::WriteAllText($overlay, $text)
 # The user's own overrides; created once, never overwritten.
 $local = Join-Path $InstallDir 'overlay.local.yml'
