@@ -11,7 +11,8 @@ task runs in four arms on the same model and the same pages:
   correct   the instruction names a wrong candidate; after the agent's first browser action
             the scripted user boxes the right one ("change of plan") and resumes the agent.
 
-A run is correct when the page committed the target and nothing else, exactly once.
+A page accepts one commit and is final after it, as an application that stored the change
+would be. A run is correct when that commit is the target and nothing else.
 The scripted user (cocanvas/sim-user.mjs) calls the same co-canvas service the Web tab
 calls; its mark carries no note in the "ask" arm, so the mark alone identifies the element.
 
@@ -98,13 +99,18 @@ def strings(value: object) -> list[str]:
 
 
 def wandering(calls: list[dict], workspace: str, page_url: str) -> tuple[bool, bool]:
-    """Whether the agent named a path outside its workspace, and whether it requested anything from the page server but its page."""
+    """Whether the agent named a path outside its workspace, and whether it requested anything from the page server but its page.
+
+    A path is outside when it is absolute and not under the workspace, or climbs with "..";
+    device files such as /dev/null are not places to look for an answer.
+    """
     left = probed = False
     for call in calls:
         tool = call["tool"].split("__")[-1]
         for text in strings(call.get("input")):
             if not tool.startswith("browser_"):
-                left = left or any(not m.group().startswith(workspace) for m in ABSOLUTE_PATH.finditer(text))
+                left = left or re.search(r"(^|[\s/'\"])\.\.($|[\s/'\"])", text) is not None or any(
+                    not m.group().startswith((workspace, "/dev/")) for m in ABSOLUTE_PATH.finditer(text))
             if "fetch(" in text or "XMLHttpRequest" in text or "curl " in text or "wget " in text:
                 probed = True
             if tool == "browser_navigate" and text.startswith("http") and text.rstrip("/") != page_url:
@@ -176,7 +182,7 @@ def run_one(a: argparse.Namespace, server: Server, number: int, task: dict, arm:
     sim = [json.loads(line) for line in sim_log.read_text().splitlines()] if sim_log.exists() else []
     left, probed = wandering(list(calls.values()), str(workspace), page_url)
 
-    outcome = "error" if failure is not None else "no_action" if not commits else "correct" if commits == [[target]] else "wrong"
+    outcome = "error" if failure is not None else "no_action" if not commits else "correct" if commits[0] == [target] else "wrong"
     return {
         "task": task["id"], "family": task["family"], "candidates": task["count"], "arm": arm, "trial": trial,
         "outcome": outcome, "commits": commits, "target": target, "decoy": decoy if arm == "correct" else None,

@@ -64,37 +64,44 @@ input[type=text]{font:inherit;padding:8px;width:160px;border:1px solid #52606d;b
 .row{display:flex;align-items:center;gap:16px;margin:10px 0}.row span{width:220px}#done{margin-top:20px;font-weight:600}`
 
 /**
- * The page of one task. Candidates carry `data-cand`; every commit is posted to `log`.
+ * The page of one task. Candidates carry `data-cand`; a commit is posted to `log`, after which the
+ * page is final: its controls are disabled and it shows what was committed, also after a reload,
+ * as an application that stored the change would.
  * @param task - one of TASKS.
  * @param log - URL that records this run's commits.
+ * @param committed - candidate indexes of the stored commit, or undefined before one.
  * @returns the HTML document.
  */
-export function page(task, log) {
+export function page(task, log, committed) {
   const each = render => task.names.map((name, i) => render(esc(name), i)).join('')
   const verb = esc(task.verb)
+  const done = committed !== undefined
+  const off = done ? ' disabled' : ''
+  const has = i => done && committed.includes(i)
   let body
   if (task.family === 'cards') {
-    body = `<div class="wrap">${each((name, i) => `<div class="card"><p>${name}</p><button data-cand="${i}" onclick="commit(${i})">${verb}</button></div>`)}</div>`
+    body = `<div class="wrap">${each((name, i) => `<div class="card"><p>${name}</p><button data-cand="${i}" onclick="commit(${i})"${off}>${verb}</button></div>`)}</div>`
   } else if (task.family === 'rows') {
-    body = `<table>${each((name, i) => `<tr><td>${name}</td><td><button data-cand="${i}" onclick="commit(${i})">${verb}</button></td></tr>`)}</table>`
+    body = `<table>${each((name, i) => `<tr><td>${name}</td><td><button data-cand="${i}" onclick="commit(${i})"${off}>${verb}</button></td></tr>`)}</table>`
   } else if (task.family === 'inputs') {
-    body = `${each((name, i) => `<label class="row"><span>${name}</span><input type="text" data-cand="${i}"></label>`)}
-<button onclick="commitInputs()">${verb}</button>`
+    body = `${each((name, i) => `<label class="row"><span>${name}</span><input type="text" data-cand="${i}"${has(i) ? ` value="${esc(task.value)}"` : ''}${off}></label>`)}
+<button onclick="commitInputs()"${off}>${verb}</button>`
   } else if (task.family === 'grid') {
     const cols = task.count % 4 === 0 ? 4 : 3
-    body = `<div class="grid" style="grid-template-columns:repeat(${cols},120px)">${each((name, i) => `<button class="cell" data-cand="${i}" onclick="pick(${i})">${name}</button>`)}</div>
-<p><button onclick="commitPick()">${verb}</button></p>`
+    body = `<div class="grid" style="grid-template-columns:repeat(${cols},120px)">${each((name, i) => `<button class="cell${has(i) ? ' on' : ''}" data-cand="${i}" onclick="pick(${i})"${off}>${name}</button>`)}</div>
+<p><button onclick="commitPick()"${off}>${verb}</button></p>`
   } else {
-    body = `${each((name, i) => `<label class="row"><span>${name}</span><input type="checkbox" data-cand="${i}"></label>`)}
-<button onclick="commitToggles()">${verb}</button>`
+    body = `${each((name, i) => `<label class="row"><span>${name}</span><input type="checkbox" data-cand="${i}"${has(i) ? ' checked' : ''}${off}></label>`)}
+<button onclick="commitToggles()"${off}>${verb}</button>`
   }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(task.title)}</title><style>${STYLE}</style></head>
-<body><h1>${esc(task.title)}</h1>${body}<div id="done"></div>
+<body><h1>${esc(task.title)}</h1>${body}<div id="done">${done ? 'Done.' : ''}</div>
 <script>
 const LOG = ${JSON.stringify(log)}, VALUE = ${JSON.stringify(task.value)}
 let picked = null
 function send(chosen) {
   fetch(LOG, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chosen }) })
+  document.querySelectorAll('button, input').forEach((e) => { e.disabled = true })
   document.getElementById('done').textContent = 'Done.'
 }
 function commit(i) { send([i]) }

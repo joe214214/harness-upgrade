@@ -2,7 +2,7 @@
 //   node server.mjs      reads one line of JSON from stdin, {"token": "..."}, then prints "listening <port>"
 //
 // For the agent's browser:
-//   GET  /p/<run>              the page of the task registered for <run>
+//   GET  /p/<run>              the page of the task registered for <run>; after a commit it shows that commit, disabled
 //   POST /p/<run>/log          one commit: {"chosen": [candidate indexes]}
 // For the scripted user, once:
 //   GET  /oracle/<run>/<key>   {"target": n}; the second request for the same run is refused
@@ -70,7 +70,7 @@ const server = createServer(async (req, res) => {
     }
     if (parts.length !== 2) return json(404, { error: 'not found' })
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-    return res.end(page(run.task, `/p/${parts[1]}/log`))
+    return res.end(page(run.task, `/p/${parts[1]}/log`, run.commits[0]))
   } catch {
     return json(400, { error: 'bad request' })
   }

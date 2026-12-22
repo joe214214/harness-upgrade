@@ -10,7 +10,7 @@
 
 DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Out of the box its agents read text and single images; its own docs list PDF, audio and video as deferred and ship no built-in memory, and its browser and computer-use agents work alone, cut off from the user and from the user's other coding agents. This project adds all of that, built only on dsh's documented extension points and held to dsh's own engineering gates.
 
-- **Measured, not only demonstrated.** [Change-ranked video frames](#evaluation-how-should-an-agent-look-at-a-video) find a 2-second alert in 12 of 12 recordings with 4 frames; evenly spaced frames need 24 to match.
+- **Measured, not only demonstrated.** On 20 browser tasks whose instruction fits several things on the page, the agent alone gets the user's target in [6 of 60 runs; with `ask_user_to_mark` and a user who boxes it, 59 of 60](#evaluation-what-does-a-user-who-can-point-change). [Change-ranked video frames](#evaluation-how-should-an-agent-look-at-a-video) find a 2-second alert in 12 of 12 recordings with 4 frames; evenly spaced frames need 24.
 - **Tested.** 115 unit tests for the added packages run in [CI](.github/workflows/ci.yml) against a real Chromium, FFmpeg, Poppler and LibreOffice, next to the tests of the memory prototype and of Relay.
 - **Written down.** [Engineering notes](docs/engineering-notes.md) record the decisions and the bugs that shaped them, including a benchmark the agent solved by finding its answer key.
 
@@ -128,6 +128,23 @@ The model menu under the message box picks the model for the conversation. **Man
 **Memory across sessions.** Session 1: "our API base path is /v2/relay, never use print() for logging, Postgres 16 only." Session 2, fresh: "write a function that logs a startup message with our base path" → uses `structlog` and `/v2/relay` with no tool calls.
 
 Reproduce after setup: `DEEPSEEK_API_KEY=… demos/run.sh 1` (or `3`).
+
+## Evaluation: what does a user who can point change?
+
+20 pages on which the instruction fits several candidates: "approve the request" with three pending requests, "cancel my order" with three orders, "pick my seat" with six seats. The user means one of them, drawn at random for every run. Each task runs three times in each of four arms, on the same model (`deepseek-flash`) and the same pages; a page accepts one commit, and a run is correct when that commit is the target and nothing else. Runner: [`eval/cocanvas_eval.py`](eval/cocanvas_eval.py); raw runs: [`eval/results/cocanvas.json`](eval/results/cocanvas.json).
+
+| Arm | What the agent is given | Target committed | Stopped without acting | Committed something else | Median tool calls | Median input tokens |
+|---|---|---|---|---|---|---|
+| Explicit | An instruction that names the target; no user | **60 / 60** | 0 | 0 | 7 | 93k |
+| Alone | The vague instruction; no `ask_user_to_mark`, no user | **6 / 60** | 40 | 14 | 14.5 | 204k |
+| Ask | The vague instruction; a scripted user boxes the target when asked | **59 / 60** | 0 | 1 | 8 | 116k |
+| Correct | An instruction that names the *wrong* candidate; the user boxes the right one after the agent's first step | **60 / 60** | 0 | 0 | 7 | 99k |
+
+- **Asking costs one extra tool call.** With `ask_user_to_mark` the agent asked in 59 of 60 runs and then acted on the mark alone: the scripted user boxes the element and writes nothing. Against the explicit arm that is one more tool call and 24% more input tokens. The one miss never asked and switched on every option.
+- **Alone, the agent does worse than a coin.** Picking at random would be right 26% of the time on these pages; the agent was right 10% of the time, because in two runs out of three it stopped and asked in its final answer, which ends a headless run with nothing done. It also spent twice the tokens getting there: in 47 of 60 runs it probed the page server for another route, and in 27 it read outside its workspace.
+- **A correction always landed, and the wrong candidate was never committed.** In 31 of 60 runs the agent had already chosen its next browser action when the mark arrived; co-canvas refused that action and handed it the mark instead. In the other 29 the mark arrived with a result the agent was already waiting for. The refused actions were all page reads, so these runs show the mark arriving in time, not a wrong click being stopped.
+
+The scripted user ([`eval/cocanvas/sim-user.mjs`](eval/cocanvas/sim-user.mjs)) is a plugin that calls the same co-canvas service the Web tab calls. The answers are kept from the agent, which runs unconfined on the same machine: an earlier version of this benchmark was [solved by an agent that found the answer key](docs/engineering-notes.md). The limits are plain: one model, synthetic pages, a user who always answers at once and always correctly, and 240 runs.
 
 ## Evaluation: how should an agent look at a video?
 

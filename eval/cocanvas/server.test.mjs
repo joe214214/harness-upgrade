@@ -54,6 +54,11 @@ test('the server keeps runs apart, serves the target once by key, and hides the 
   await log([2])
   await log([0, 2])
   assert.deepEqual(await (await admin('/admin/result/aaaa')).json(), { commits: [[2], [0, 2]], oracleRequests: 2 })
+  // The page is final after its first commit: it shows that commit and offers nothing more.
+  const after = await (await fetch(`${base}/p/aaaa`)).text()
+  assert.match(after, /<div id="done">Done\.<\/div>/u)
+  assert.equal([...after.matchAll(/<button[^>]* disabled>/gu)].length, 3)
+  assert.doesNotMatch(await (await fetch(`${base}/p/bbbb`)).text(), /<button[^>]* disabled>/u)
   assert.deepEqual(await (await admin('/admin/result/bbbb')).json(), { commits: [], oracleRequests: 0 })
   assert.equal((await fetch(`${base}/admin/result/aaaa`)).status, 404)
 })
