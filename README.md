@@ -1,6 +1,18 @@
-# harness-upgrade — multimodal input, long-term memory, cross-agent sessions and human-in-the-loop browser and computer use for DeepSeek Harness
+# harness-upgrade
 
-[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Out of the box its agents read text and single images; its own docs list PDF, audio and video as deferred and ship no built-in memory, and its browser and computer-use agents work alone, cut off from the user's other coding agents. This project adds all of that as **ten native dsh packages**, built only on dsh's documented extension points — no change to the agent loop — and held to dsh's own engineering gates.
+[![CI](https://github.com/joe214214/harness-upgrade/actions/workflows/ci.yml/badge.svg)](https://github.com/joe214214/harness-upgrade/actions/workflows/ci.yml)
+
+**Multimodal input, long-term memory, cross-agent sessions, and browser and computer use that a person can watch, mark and correct — added to [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) as ten plugins, without changing its agent loop.**
+
+![The user pauses the agent, boxes the other Submit button, and resumes; the click the agent had already chosen is refused and it submits the marked plan instead](docs/co-canvas-correction.gif)
+
+*A real run on the DeepSeek API (captions in Chinese). The agent was told to submit Plan A. The user pauses it, boxes Plan B's button in the browser window, and resumes. The click the agent had already chosen is refused instead of run, and it submits Plan B.*
+
+DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Out of the box its agents read text and single images; its own docs list PDF, audio and video as deferred and ship no built-in memory, and its browser and computer-use agents work alone, cut off from the user and from the user's other coding agents. This project adds all of that, built only on dsh's documented extension points and held to dsh's own engineering gates.
+
+- **Measured, not only demonstrated.** [Change-ranked video frames](#evaluation-how-should-an-agent-look-at-a-video) find a 2-second alert in 12 of 12 recordings with 4 frames; evenly spaced frames need 24 to match.
+- **Tested.** 115 unit tests for the added packages run in [CI](.github/workflows/ci.yml) against a real Chromium, FFmpeg, Poppler and LibreOffice, next to the tests of the memory prototype and of Relay.
+- **Written down.** [Engineering notes](docs/engineering-notes.md) record the decisions and the bugs that shaped them, including a benchmark the agent solved by finding its answer key.
 
 | What an agent can now do | Package | Tool |
 |---|---|---|
@@ -145,13 +157,27 @@ Uniform sampling needs 6× the frames and 1.75× the input tokens to match chang
 | Other model providers | Verified end to end through a custom OpenAI-compatible provider added in Settings → Models: `read_document` on a scanned PDF answered on that route |
 | Speech output | Not started |
 
+## What this project wrote
+
+`deepseek-harness/` holds 20,000 upstream files; this project's part is about 220 of them (+15,000 lines), all in commits after the one that imports the official release:
+
+| Path under `deepseek-harness/packages/` | What |
+|---|---|
+| `multimodal/media-core`, `multimodal/tool-read-document`, `multimodal/vision-bridge` | PDF and Office reading, `ask_image`, shared media plumbing |
+| `experimental/tool-read-audio`, `experimental/tool-read-video` | timestamped transcripts, change-ranked keyframes |
+| `memory/memory` | capped fact store, searchable past sessions, reflect pass |
+| `experimental/co-canvas`, `experimental/client-ui-co-canvas` | shared browser and desktop, marks, pause and take-over, side questions, timeline |
+| `experimental/agent-bridge`, `experimental/client-ui-agent-bridge` | Claude Code, Codex and Gemini CLI sessions and memory |
+
+Everything else in this repository outside `deepseek-harness/` is this project's as well. `git log --oneline -- deepseek-harness` lists the commits; the oldest is the unmodified import.
+
 ## Repository layout
 
 ```
 deepseek-harness/  the upgraded harness: official 0.2.2-rc.1 plus this project's commits
 install/           setup.ps1 (Windows), setup.sh, the dsh-mm launcher and plugin overlay
 demos/             demo projects, recordings, fixtures, and run.sh
-eval/              video benchmark (Python orchestrator, Playwright recorder) and results
+eval/              video and co-canvas benchmarks (Python runners, page server, scripted user) and results
 docs/              screenshots, recordings, and engineering notes
 memory/            Python prototype of the memory design (MCP server + dsh plugin)
 relay/             Relay, a self-hosted inference gateway
