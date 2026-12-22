@@ -29,6 +29,9 @@ DeepSeek Harness (`dsh`) is DeepSeek's open-source, all-plugin agent runtime. Ou
 | Allow desktop applications one by one; terminals and shells are never operated | co-canvas application access | — |
 | See the agent's plan, strike a step out or write on it | co-canvas **Plan** | `share_plan` |
 | Look closer at small text | co-canvas | `zoom_screen` |
+| Talk to the agent while pointing: "press this one instead" plus a box on the live view; "pause", "take over", and "yes"/"no" to a waiting action work by voice alone | co-canvas **Talk** + a speech provider | — |
+| Show it once: what you click and fill in while you hold control is told to the agent (never a password's value) | co-canvas | — |
+| Have the agent point at the screen instead of describing where something is | co-canvas | `show_user` |
 | Open a Claude Code, Codex, or Gemini CLI session here and follow it live; share this conversation as their native session; share memory both ways | `dsh-agent-bridge` + Web tab | `external_sessions`, `open_external_session`, `share_session`, `external_memory` |
 | (shared) command runner, cache, windows, image commits | `dsh-media-core` | — |
 
@@ -120,6 +123,8 @@ The model menu under the message box picks the model for the conversation. **Man
 |---|---|
 | ![Agent question and the user's box around Plan B's Submit](docs/co-canvas-1-question-marked.png) | ![Agent re-planned to Plan B after the user's mark](docs/co-canvas-4-correction-done.png) |
 
+
+**Co-canvas · Say it and point.** Typing "the second Submit button, not the first" is slower than saying "press this one instead" with the mouse on it. The tab's Talk button records one utterance; a box drawn on the live view meanwhile is grounded to the element under it and the words become its note. Control words act at once without a model call, "yes" and "no" decide an action that waits, and questions go to the side model. In the other direction the agent boxes things for you with `show_user`, and whatever you do yourself during a takeover is listed for it afterwards. **[A real run with sound](docs/co-canvas-voice-demo.mp4)** (100 s, Chinese captions; the spoken phrases are synthesized test audio, recognized by DeepSeek's speech recognition): a held click is redirected by speech plus a box, allowed by saying "Yes", then the agent points out the cheaper plan, the user takes over by voice, clicks, hands back, and the agent reports what they did. Not tested: a real microphone, the desktop surface, and Chinese speech end to end (Chinese control phrases are covered by unit tests on text).
 
 **Co-canvas · Show me before you do it.** Other computer-use agents ask "may I click Submit?" in words, or ask nothing. Here an action that may not be undoable waits, and the live view shows a box where it will land. A real run on the DeepSeek API through the Web UI: asked to show its plan and submit Plan A on a page with two identical "Submit order" buttons, the agent shared a three-step plan, which the tab lists with a strike-out control on each step, and was then held at `browser_click target="#a"` with Plan A's button boxed. **Allow** ran it; the page showed "Submitted plan A". Marking the other button instead refuses the click and hands the agent the mark. Nothing is held while nobody has the tab open, so headless runs never wait for nobody. **[Watch both paths in one real run](docs/co-canvas-confirm-demo.mp4)** (77 s, Chinese captions): the click is allowed in the first task; in the second the user boxes Plan B's button instead, the click on Plan A is refused, and the agent comes back with Plan B boxed.
 

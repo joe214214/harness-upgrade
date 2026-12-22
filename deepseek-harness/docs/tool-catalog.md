@@ -38,7 +38,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-read-audio` | `read_audio` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.speechToText (at call time)`, `ffmpeg on the host` | `tool/call`, `tool/result` | - | Timestamps come from silence-aware segmentation: each segment is transcribed separately through the speech seam. A transcript over `maxTranscriptChars` returns a time index instead, and `start`/`end` select a window from the cached whole-file transcript. |
 | `@deepseek-ai/dsh-tool-read-video` | `read_video` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.attachments + an image-capable route (frames)`, `ctx.speechToText (speech, at call time)`, `ffmpeg on the host` | `tool/call`, `durable attachment (frames)`, `tool/result` | - | Frames are the largest visual changes ranked by scene score (or uniformly spaced when configured) within the requested window and merged with the read_audio transcript into one timeline; a narrower window spends the same frame budget on a shorter span. |
 | `@deepseek-ai/dsh-vision-bridge` | `ask_image` | `ctx.tools`, `ctx.fs`, `ctx.llm`, `ctx.attachments`, `a configured image-capable model` | `tool/call`, `durable attachment (the asked image)`, `tool/result` | - | The image and question go to the configured image-capable model in an auxiliary request; only the text answer returns, so a text-only route can use images without image blocks entering its history. |
-| `@deepseek-ai/dsh-co-canvas` | `ask_user_to_mark`, `share_plan`, `zoom_screen` | `ctx.tools`, `ctx.systemPrompt`, `ctx.typert`, `a Chromium the Host can launch`, `the co-canvas Web tab` | `tool/call`, `tool/result`, `user marks attached to later tool results` | - | The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result. `share_plan` shows the plan in the tab, where the user can strike steps out; `zoom_screen` returns an enlarged area as an image, or as a file path on a route without image input. |
+| `@deepseek-ai/dsh-co-canvas` | `ask_user_to_mark`, `share_plan`, `show_user`, `zoom_screen` | `ctx.tools`, `ctx.systemPrompt`, `ctx.typert`, `a Chromium the Host can launch`, `the co-canvas Web tab` | `tool/call`, `tool/result`, `user marks attached to later tool results` | - | The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result. `share_plan` shows the plan in the tab, where the user can strike steps out; `zoom_screen` returns an enlarged area as an image, or as a file path on a route without image input. `show_user` boxes a place on the live view with a line of text for the user and changes nothing on the screen. |
 | `@deepseek-ai/dsh-agent-bridge` | `external_memory`, `external_sessions`, `open_external_session`, `read_external_session`, `share_session` | `ctx.tools`, `ctx.systemPrompt`, `ctx.typert`, `session files of Claude Code, Codex, or Gemini CLI on this machine` | `tool/call`, `tool/result`, `relayed messages of followed sessions`, `session and memory files of the other agents` | - | Opening a session follows it: messages the other agent adds later are relayed at the next step boundary. Sharing writes the conversation as a native session of each agent after every turn; Codex imports it through its own importer. |
 | `@deepseek-ai/dsh-memory` | `memory_read`, `memory_replace`, `memory_rewrite`, `memory_write`, `recall` | `ctx.tools`, `ctx.systemPrompt`, `ctx.llm (reflect pass)` | `tool/call`, `tool/result`, `MEMORY.md and episodic.db under the configured root` | - | MEMORY.md is also placed in every request as runtime context. After each turn the plugin stores the turn in episodic memory and, with `reflect` on, files durable facts it extracts with one auxiliary request on the agent's route. |
 | `@deepseek-ai/dsh-tool-exec-host` | `change_host`, `list_host` | `ctx.tools`, `ctx.execHosts`, `ctx.sessionProjections`, `ctx.systemPrompt`, `ctx.workingDirectory`, `a calling Agent (change_host)` | `tool/call`, `workspace-root/change`, `tool/result` | - | In the switch style, `allowHostSwitch: true` registers `list_host` and `change_host`; the catalog opts in. With the flag off, the switch-style mount registers neither tool, but Host plugins can still select a host through `ctx.toolExecHosts`. The `parameter` and `prefix` styles register neither tool and add a host parameter or prefixed copies to the tools that support execution hosts. |
@@ -1779,6 +1779,46 @@ Show the user the steps you plan to take in the browser or on the desktop, befor
 
 Source: [`packages/experimental/co-canvas/src/index.ts`](../packages/experimental/co-canvas/src/index.ts)
 
+### `show_user`
+
+Point something out to the user on the screen they are watching: a box is drawn there with your note. Use it to show where something is, what you found, or where they should act themselves, instead of describing the place in words. It changes nothing on the screen.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "description": "What to tell the user about this place, one short line."
+    },
+    "target": {
+      "type": "string",
+      "description": "CSS selector of the element in the shared browser."
+    },
+    "region": {
+      "type": "array",
+      "description": "[x1, y1, x2, y2] instead of a selector: page CSS pixels in the browser, screen points on the desktop.",
+      "items": {
+        "type": "number"
+      }
+    },
+    "surface": {
+      "type": "string",
+      "description": "Where to point; the browser when omitted.",
+      "enum": [
+        "browser",
+        "desktop"
+      ]
+    }
+  },
+  "required": [
+    "text"
+  ]
+}
+```
+
+Source: [`packages/experimental/co-canvas/src/index.ts`](../packages/experimental/co-canvas/src/index.ts)
+
 ### `zoom_screen`
 
 Look closer at one area of the shared browser page or of the desktop: returns that area enlarged, for small text and dense controls. It changes nothing on the screen.
@@ -1811,7 +1851,7 @@ Look closer at one area of the shared browser page or of the desktop: returns th
 
 Source: [`packages/experimental/co-canvas/src/index.ts`](../packages/experimental/co-canvas/src/index.ts)
 
-The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result. `share_plan` shows the plan in the tab, where the user can strike steps out; `zoom_screen` returns an enlarged area as an image, or as a file path on a route without image input.
+The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result. `share_plan` shows the plan in the tab, where the user can strike steps out; `zoom_screen` returns an enlarged area as an image, or as a file path on a route without image input. `show_user` boxes a place on the live view with a line of text for the user and changes nothing on the screen.
 
 <a id="deepseek-aidsh-agent-bridge"></a>
 

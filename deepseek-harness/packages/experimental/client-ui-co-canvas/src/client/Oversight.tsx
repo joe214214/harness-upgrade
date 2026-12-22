@@ -1,8 +1,8 @@
 /** What waits for the user's decision, the agent's plan, and the applications the user allowed. */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { CanvasConfirmation, CanvasDecision, CanvasPlan } from '@deepseek-ai/dsh-co-canvas/types'
+import type { CanvasConfirmation, CanvasDecision, CanvasPlan, CanvasPointer } from '@deepseek-ai/dsh-co-canvas/types'
 import css from './CanvasBody.module.css'
 
 type T = PropsLocale<'coCanvas'>['t']
@@ -18,11 +18,19 @@ export function ConfirmBanner({ confirmation, decide, t }: {
   readonly t: T
 }): ReactNode {
   const app = confirmation.kind === 'app'
-  return <div className={css.confirm} role="alertdialog" aria-label={t(app ? 'confirm.appTitle' : 'confirm.riskTitle')}>
+  const banner = useRef<HTMLDivElement>(null)
+  // The decision is one key away: the banner takes the keyboard when it appears.
+  useEffect(() => { banner.current?.focus() }, [confirmation.id])
+  return <div ref={banner} className={css.confirm} role="alertdialog" aria-label={t(app ? 'confirm.appTitle' : 'confirm.riskTitle')} tabIndex={-1}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter') { event.preventDefault(); decide('allow') }
+      if (event.key === 'Escape') { event.preventDefault(); decide('deny') }
+    }}>
     <div className={css.confirmText}>
       <strong>{app ? t('confirm.app', { app: confirmation.app ?? '' }) : t('confirm.risk')}</strong>
       <code className={css.confirmAction}>{confirmation.tool} {confirmation.action}</code>
       {!app && <span className={css.status}>{t(confirmation.rect === undefined ? 'confirm.noBox' : 'confirm.box')}</span>}
+      <span className={css.status}>{t('confirm.keys')}</span>
     </div>
     <div className={css.group}>
       <Button size="sm" variant="ghost" onClick={() => { decide('deny') }}>{t('confirm.deny')}</Button>
@@ -84,4 +92,26 @@ export function AppsRow({ apps, revokeApp, t }: {
       <Button size="sm" variant="ghost" onClick={() => { revokeApp(app) }}>{t('apps.revoke')}</Button>
     </span>)}
   </div>
+}
+
+/**
+ * Render what the agent pointed out; each note can be dismissed.
+ * @param props - the pointers, the dismiss action, and localized copy.
+ * @returns the list, or nothing while the agent points nothing out.
+ */
+export function PointerList({ pointers, dismiss, t }: {
+  readonly pointers: readonly CanvasPointer[]
+  readonly dismiss: (id: string) => void
+  readonly t: T
+}): ReactNode {
+  if (pointers.length === 0) return null
+  return <section className={css.card} aria-label={t('pointers.title')}>
+    <div className={css.cardHead}><span className={css.cardTitle}>{t('pointers.title')}</span></div>
+    <ol className={css.list}>
+      {pointers.map(pointer => <li key={pointer.id} className={css.item}>
+        <span className={css.itemText}>{pointer.text}</span>
+        <Button size="sm" variant="ghost" onClick={() => { dismiss(pointer.id) }}>{t('pointers.dismiss')}</Button>
+      </li>)}
+    </ol>
+  </section>
 }

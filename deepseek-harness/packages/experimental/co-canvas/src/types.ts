@@ -11,6 +11,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'co-canvas/no-step': { readonly step: string }
     /** The agent's plan has no step at that position. */
     'co-canvas/no-plan-step': { readonly index: number }
+    /** Speech was sent but no speech recognition service is mounted. */
+    'co-canvas/no-speech': Record<string, never>
     /** No configured model provider offers the model chosen for side questions. */
     'co-canvas/no-model': { readonly model: string }
     /** The desktop surface is disabled in this composition. */
@@ -129,6 +131,35 @@ export interface CanvasState {
   readonly apps: readonly string[]
   /** What the tab's title shows without the tab being open. */
   readonly attention: CanvasAttention
+  /** Things the agent pointed out on the screen for the user, oldest first. */
+  readonly pointers: readonly CanvasPointer[]
+}
+
+/** Something the agent points out to the user on the live view. */
+export interface CanvasPointer {
+  readonly id: string
+  readonly surface: CanvasSurface
+  /** What the agent says about it. */
+  readonly text: string
+  /** Where it is, in the live view's coordinates; absent when the target could not be located. */
+  readonly rect?: CanvasRect
+}
+
+/** One spoken or typed utterance of the user, with what they pointed at while saying it. */
+export interface VoiceInput {
+  /** A 16 kHz mono PCM16 WAV recording, base64; used when `text` is absent. */
+  readonly audioBase64?: string
+  /** The utterance as text, when it was typed or already recognized. */
+  readonly text?: string
+  /** What the user marked on the live view while speaking. */
+  readonly mark?: MarkInput
+}
+
+/** What was understood and what was done with it. */
+export interface VoiceOutcome {
+  readonly heard: string
+  /** `nothing`: no speech was recognized. Otherwise the intent that was carried out. */
+  readonly did: 'nothing' | 'pause' | 'resume' | 'allow' | 'decline' | 'take' | 'handBack' | 'ask' | 'tell'
 }
 
 /**

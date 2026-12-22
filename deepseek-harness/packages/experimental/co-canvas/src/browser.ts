@@ -110,6 +110,9 @@ export function parseToolbarMessage(payload: string): OverlayMessage | undefined
     case 'answer': return typeof m.questionId === 'string' ? { type: 'answer', questionId: m.questionId } : undefined
     case 'ask': return typeof m.question === 'string' ? { type: 'ask', question: m.question.slice(0, 500) } : undefined
     case 'send': return typeof m.note === 'string' ? { type: 'send', note: m.note.slice(0, 500) } : undefined
+    case 'did':
+      if ((m.action !== 'click' && m.action !== 'fill' && m.action !== 'key') || typeof m.what !== 'string' || typeof m.value !== 'string') return undefined
+      return { type: 'did', action: m.action, what: m.what.slice(0, 120), value: m.secret === true ? '' : m.value.slice(0, 200), secret: m.secret === true }
     case 'mark': {
       const r = m.rect as Record<string, unknown> | null | undefined
       if ((m.shape !== 'box' && m.shape !== 'point') || typeof m.note !== 'string' || r == null) return undefined

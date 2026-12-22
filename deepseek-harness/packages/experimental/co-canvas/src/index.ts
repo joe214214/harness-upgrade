@@ -18,6 +18,7 @@ import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-attachment'
+import type {} from '@deepseek-ai/dsh-experimental-speech-to-text'
 import { boundContextSummary, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, ContextFormed } from '@deepseek-ai/dsh-llm'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
@@ -41,9 +42,12 @@ import { StepHistory, describeArgs } from './history.ts'
 import { askSide, listChoices, resolveChoice } from './sidecar.ts'
 import { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, attentionOf, mergePlan, newPlan, planEditMessage } from './oversight.ts'
 import { looksIrreversible } from './history.ts'
+import { demonstrationLines, voiceIntent, voiceMessage } from './voice.ts'
+import type { Deed } from './voice.ts'
 import type { SideModels } from './sidecar.ts'
 import type {
-  CanvasConfirmation, CanvasControl, CanvasDecision, CanvasFrame, CanvasInput, CanvasMark, CanvasPlan, CanvasQuestion, CanvasState, CanvasSurface, DesktopWindow, MarkInput, ModelChoice,
+  CanvasConfirmation, CanvasControl, CanvasDecision, CanvasFrame, CanvasInput, CanvasMark, CanvasPlan, CanvasPointer, CanvasQuestion, CanvasState, CanvasSurface, DesktopWindow, MarkInput,
+  ModelChoice, VoiceInput, VoiceOutcome,
   ScreenMarkOutcome, SideAnswer, CanvasStep,
 } from './types.ts'
 
@@ -54,6 +58,8 @@ export type { BriefAction, BriefSummarizer } from './brief.ts'
 export { StepHistory, cropFrame, describeArgs, looksIrreversible } from './history.ts'
 export type { StepInput } from './history.ts'
 export { SIDE_SYSTEM, askSide, listChoices, resolveChoice } from './sidecar.ts'
+export { demonstrationLines, voiceIntent, voiceMessage } from './voice.ts'
+export type { Deed, VoiceIntent } from './voice.ts'
 export { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, appName, attentionOf, mergePlan, newPlan, planEditMessage } from './oversight.ts'
 export type { SideModels, SideRequest } from './sidecar.ts'
 export { SharedDesktop, actionWindow, markSvg, openCuaDriver, windowAt } from './desktop.ts'
@@ -210,6 +216,10 @@ interface OpenConfirmation {
 /** Most side answers kept for the panel. */
 const MAX_ANSWERS = 50
 
+/** Most of the user's own actions kept for one delivery, and most things pointed out at once. */
+const MAX_DEEDS = 40
+const MAX_POINTERS = 5
+
 const optionalString = z.union([z.string().min(1), z.const(undefined)])
 
 /** One undelivered mark with its crop, taken when it was drawn. */
@@ -272,6 +282,33 @@ export function sharePlanTool(share: (steps: readonly string[], current: number 
     execute: (args, exec) => Promise.resolve(share(args.steps, args.current, exec)),
     presentCall(args): GenericCallView {
       return { card: 'generic', title: `Share a plan of ${args.steps.length} steps`, kind: 'other' }
+    },
+  })
+}
+
+/**
+ * The `show_user` tool definition.
+ * @param show - draws the pointer for the user and returns what the agent is told.
+ * @returns the tool, ready to register.
+ */
+export function showUserTool(
+  show: (text: string, target: string | undefined, region: readonly number[] | undefined, surface: CanvasSurface, exec: ToolExecution) => Promise<string>,
+): ToolDefinition {
+  return defineTool({
+    name: 'show_user',
+    description: 'Point something out to the user on the screen they are watching: a box is drawn there with your note. '
+      + 'Use it to show where something is, what you found, or where they should act themselves, instead of describing the place in words. It changes nothing on the screen.',
+    parameters: {
+      text: { type: 'string', required: true, description: 'What to tell the user about this place, one short line.' },
+      target: { type: 'string', description: 'CSS selector of the element in the shared browser.' },
+      region: { type: 'array', items: { type: 'number' }, description: '[x1, y1, x2, y2] instead of a selector: page CSS pixels in the browser, screen points on the desktop.' },
+      surface: { type: 'string', enum: ['browser', 'desktop'], description: 'Where to point; the browser when omitted.' },
+    },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+    isConcurrencySafe: () => true,
+    execute: (args, exec) => show(args.text, args.target, args.region, args.surface === 'desktop' ? 'desktop' : 'browser', exec),
+    presentCall(args): GenericCallView {
+      return { card: 'generic', title: `Point out: ${args.text}`, kind: 'other' }
     },
   })
 }
@@ -388,6 +425,9 @@ export default class CoCanvas extends TypertRemoteService {
   private plan: CanvasPlan | undefined
   /** Clients following the state: someone has the tab open. */
   private watchers = 0
+  /** What the user did on the page themselves since the agent's last delivery. */
+  private deeds: Deed[] = []
+  private pointers: CanvasPointer[] = []
 
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'coCanvas', { namespace: 'coCanvas' })
@@ -502,12 +542,15 @@ export default class CoCanvas extends TypertRemoteService {
           + 'Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them. '
           + 'Before a browser or desktop task of several steps, show the user your plan with share_plan; their changes arrive as <user_plan_edit> and are instructions. '
           + 'An action that may not be undoable, and the first action on a desktop application, may wait for the user\'s decision; when they decline, do not look for another way to do the same thing. '
-          + 'To read small text or a dense part of the screen, look closer with zoom_screen.',
+          + 'To read small text or a dense part of the screen, look closer with zoom_screen. '
+          + 'To show the user something on the screen instead of describing where it is, point it out with show_user. '
+          + 'What the user says aloud arrives as <user_voice>, and what they did on the screen themselves is listed in <user_marks>; learn from it how they want it done.',
     })
 
     ctx.tools.register(askUserToMarkTool((question, exec) => this.askUser(question, exec)))
     ctx.tools.register(sharePlanTool((steps, current, exec) => this.sharePlan(steps, current, exec)))
     ctx.tools.register(zoomScreenTool((surface, region, exec) => this.zoomScreen(surface, region, exec)))
+    ctx.tools.register(showUserTool((text, target, region, surface, exec) => this.showUser(text, target, region, surface, exec)))
   }
 
   async* [Service.init](): AsyncGenerator<() => Promise<void> | void, void, void> {
@@ -572,6 +615,64 @@ export default class CoCanvas extends TypertRemoteService {
       this.watchers -= 1
       signal.removeEventListener('abort', notify)
     }
+  }
+
+  /**
+   * Take one utterance of the user: a control word takes effect at once, a question goes to the side
+   * model, and anything else goes to the agent as an instruction. A mark made while speaking is
+   * recorded first, so "this one" has something to refer to.
+   * @param input - the recording or its text, and the mark made while speaking.
+   * @param signal - Client cancellation.
+   * @returns what was heard and what was done.
+   * @throws RemoteError when a recording is sent and no speech recognition service is mounted.
+   */
+  @Remote
+  async voice(input: VoiceInput, signal: AbortSignal): Promise<VoiceOutcome> {
+    let heard = input.text?.trim() ?? ''
+    if (heard === '' && input.audioBase64 !== undefined) {
+      const speech = this.ctx.get('speechToText')
+      if (speech === undefined) throw new RemoteError('co-canvas/no-speech', 'No speech recognition is set up', {})
+      heard = (await speech.transcribe(speech.resolve({ audio: Buffer.from(input.audioBase64, 'base64') }), signal)).text.trim()
+    }
+    if (heard === '' && input.mark === undefined) return { heard, did: 'nothing' }
+    const intent = input.mark === undefined ? voiceIntent(heard, this.confirmation !== undefined) : voiceIntent(heard, false) === 'ask' ? 'ask' : 'tell'
+    switch (intent) {
+      case 'pause': this.setControl('paused'); break
+      case 'resume': case 'handBack': this.setControl('agent'); break
+      case 'take': this.setControl('human'); break
+      case 'allow': case 'decline':
+        if (this.confirmation !== undefined) this.decide(this.confirmation.info.id, intent === 'allow' ? 'allow' : 'deny')
+        break
+      case 'ask':
+        if (input.mark !== undefined) await this.mark(input.mark)
+        await this.ask(heard)
+        break
+      case 'tell':
+        if (input.mark !== undefined) {
+          await this.mark(input.mark)
+          await this.send(heard)
+        } else {
+          const agent = this.agent ?? this.latestRoot()
+          if (agent === undefined) throw new RemoteError('co-canvas/no-agent', 'Start a conversation with the agent first', {})
+          this.brief.noteRequest(heard)
+          agent.steer(createUserMessage({
+            content: [{ type: 'text', text: voiceMessage(heard) }],
+            source: { kind: 'dsh-co-canvas', form: 'notice', summary: boundContextSummary(`Said: ${heard}`) },
+          }))
+        }
+        break
+    }
+    return { heard, did: intent }
+  }
+
+  /**
+   * Remove something the agent pointed out.
+   * @param id - the pointer.
+   */
+  @Remote
+  dismissPointer(id: string): void {
+    this.pointers = this.pointers.filter(pointer => pointer.id !== id)
+    this.changed()
   }
 
   /**
@@ -852,7 +953,7 @@ export default class CoCanvas extends TypertRemoteService {
     const agent = this.busy ? undefined : this.agent ?? this.latestRoot()
     const taken = agent === undefined ? undefined : this.takePending()
     if (agent === undefined || taken === undefined) return
-    const message = marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage)
+    const message = marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage, taken.demonstration)
     const images = await this.saveCrops(taken.pending, agent, AbortSignal.timeout(30_000))
     const notes = taken.pending.map(p => p.mark.note).filter(n => n !== undefined && n !== '')
     agent.steer(createUserMessage({
@@ -924,6 +1025,10 @@ export default class CoCanvas extends TypertRemoteService {
       case 'answer': this.answer(message.questionId); return
       case 'ask': await this.ask(message.question); return
       case 'send': await this.send(message.note); return
+      case 'did':
+        // Reported only while the agent does not hold control, so these are the user's own actions.
+        if (this.control !== 'agent') this.deeds = [...this.deeds, { action: message.action, what: message.what, value: message.value, secret: message.secret }].slice(-MAX_DEEDS)
+        return
     }
   }
 
@@ -960,6 +1065,7 @@ export default class CoCanvas extends TypertRemoteService {
       confirmation: this.confirmation?.info ?? null,
       plan: this.plan ?? null,
       apps: [...new Set([...this.rememberedApps, ...this.sessionApps])].sort(),
+      pointers: this.pointers,
       attention: attentionOf({
         failed: this.failure !== undefined, waiting: this.question !== undefined || this.confirmation !== undefined,
         held: this.control !== 'agent', busy: this.busy,
@@ -1259,7 +1365,7 @@ export default class CoCanvas extends TypertRemoteService {
     if (this.pending.length === 0 && this.handback !== 'human') return undefined
     const taken = this.takePending()
     if (taken === undefined) return undefined
-    const marks = marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage)
+    const marks = marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage, taken.demonstration)
     // A refusal carries text only; the crops follow with the next tool result.
     this.carried.push(...taken.pending.filter(p => p.crop !== undefined))
     return { kind: 'deny', reason: `${STALE_ACTION}\n${marks}` }
@@ -1350,6 +1456,20 @@ export default class CoCanvas extends TypertRemoteService {
       struck.length === 0 ? '' : ` The user already struck out step ${struck.join(', ')}: do not carry ${struck.length === 1 ? 'it' : 'them'} out.`}`
   }
 
+  private async showUser(text: string, target: string | undefined, region: readonly number[] | undefined, surface: CanvasSurface, exec: ToolExecution): Promise<string> {
+    if (!this.isRoot(exec.agent)) return 'Noted. Only the top-level conversation points things out to the user.'
+    const [x1, y1, x2, y2] = region ?? []
+    const rect = x1 !== undefined && y1 !== undefined && x2 !== undefined && y2 !== undefined
+      ? { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) }
+      : surface === 'browser' && target !== undefined ? await this.browser.locate(target) : undefined
+    const pointer: CanvasPointer = { id: randomUUID(), surface, text: text.trim().slice(0, 300), ...rect === undefined ? {} : { rect } }
+    this.pointers = [...this.pointers, pointer].slice(-MAX_POINTERS)
+    this.changed()
+    return rect === undefined
+      ? 'The user sees your note beside the live view, but the place could not be located, so nothing is drawn on it. Name the element by a CSS selector or give a region.'
+      : 'The user sees a box there with your note beside the live view.'
+  }
+
   private async zoomScreen(surface: CanvasSurface, region: readonly number[], exec: ToolExecution): Promise<AskResult> {
     const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = region
     const rect = { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) }
@@ -1372,9 +1492,9 @@ export default class CoCanvas extends TypertRemoteService {
     return { text: `You cannot view images on this model. The enlarged area was saved to ${file}; ask about it with ask_image if you have that tool.`, images: [] }
   }
 
-  private takePending(): { pending: PendingMark[]; handback: CanvasControl | undefined } | undefined {
+  private takePending(): { pending: PendingMark[]; handback: CanvasControl | undefined; demonstration: string[] } | undefined {
     if (this.pending.length === 0 && this.handback === undefined) return undefined
-    const taken = { pending: this.pending.splice(0), handback: this.handback }
+    const taken = { pending: this.pending.splice(0), handback: this.handback, demonstration: demonstrationLines(this.deeds.splice(0), MAX_DEEDS) }
     this.handback = undefined
     this.changed()
     return taken
@@ -1402,7 +1522,7 @@ export default class CoCanvas extends TypertRemoteService {
     if (taken === undefined && carried.length === 0) return undefined
     const text = taken === undefined
       ? CARRIED_CROPS
-      : marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage)
+      : marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage, taken.demonstration)
     const images = exec.agent === undefined ? [] : await this.saveCrops([...carried, ...taken?.pending ?? []], exec.agent, exec.signal)
     if (taken === undefined && images.length === 0) return undefined
     const content: ContentBlock[] = [{ type: 'text', text }, ...images.map(imageBlock)]

@@ -13307,6 +13307,9 @@ importers:
       '@deepseek-ai/dsh-attachment-local':
         specifier: workspace:*
         version: link:../../attachment/attachment-local
+      '@deepseek-ai/dsh-experimental-speech-to-text':
+        specifier: workspace:*
+        version: link:../speech-to-text
       '@deepseek-ai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm

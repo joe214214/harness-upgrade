@@ -50,12 +50,15 @@
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/decisions-the-user-makes:
   en: 75fda60a47b84275
   zh: 59c4394b1f246baf
+/deepseek-ai-dsh-co-canvas/understand-the-implementation/speaking-showing-and-being-shown:
+  en: f4c2848122a49a4f
+  zh: a4a47123e99a456e
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/subagents:
   en: e32b94242495ce43
   zh: 461a93e04919e4fd
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/source-map:
-  en: 5049d2a3cbe92180
-  zh: 2faceb02fdd91ae9
+  en: 05e1e790695eb772
+  zh: ee5d40e7d4bfc48c
 /deepseek-ai-dsh-co-canvas/further-exploration:
   en: ac3c50ab35940b21
   zh: 9ef1a832b78b46f4
@@ -81,8 +84,8 @@
   en: e4c7376d4f29dbd5
   zh: 6b7a9eaf69c9ea53
 /deepseek-ai-dsh-co-canvas/model-experience/tool-schema/what-the-model-sees:
-  en: e24a1992bc7e6fc7
-  zh: cb41c7380c13d436
+  en: fa57483a43da2b98
+  zh: 503039c5d7c44e66
 /deepseek-ai-dsh-co-canvas/model-experience/tool-schema/token-effect:
   en: 97cce067584eadff
   zh: a16550a49fe07f17
