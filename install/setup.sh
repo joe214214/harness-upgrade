@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install the upgraded DeepSeek Harness in deepseek-harness/ (dependencies + build) and a `dsh-mm` command.
-#   install/setup.sh [--root DIR]     (default DIR: the folder that contains this repository)
+#   install/setup.sh [--root DIR] [--cloud-speech]     (default DIR: the folder that contains this repository)
+#   --cloud-speech makes read_audio and read_video use DeepSeek's speech recognition instead of the local model.
 #   DIR/data holds memory, speech models, the browser profile and the dsh-mm launcher;
 #   DIR/dsh-home holds DSH sessions, settings and logs (DSH_HOME, set by dsh-mm only).
 #   The pnpm package store stays in its usual shared location.
@@ -11,10 +12,12 @@ PNPM_VERSION=11.28.5
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(dirname "$here")"
 root=""
+speech=sensevoice-local
 while [ $# -gt 0 ]; do
   case "$1" in
     --root) root="$2"; shift 2 ;;
-    *) echo "usage: $0 [--root DIR]" >&2; exit 2 ;;
+    --cloud-speech) speech=deepseek-asr; shift ;;
+    *) echo "usage: $0 [--root DIR] [--cloud-speech]" >&2; exit 2 ;;
   esac
 done
 dsh="$repo/deepseek-harness"
@@ -73,7 +76,7 @@ else
 fi
 
 step "Writing the plugin overlay and the dsh-mm launcher"
-sed -e "$drop_computer_use" -e "s#@DSH@#$dsh#g" -e "s#@DATA@#$install_dir#g" -e "s#@DESKTOP@#$desktop#" -e "s#^@BROWSER@\$#$browser#" "$here/overlay.yml.in" > "$install_dir/overlay.yml"
+sed -e "$drop_computer_use" -e "s#@DSH@#$dsh#g" -e "s#@DATA@#$install_dir#g" -e "s#@DESKTOP@#$desktop#" -e "s#@SPEECH@#$speech#" -e "s#^@BROWSER@\$#$browser#" "$here/overlay.yml.in" > "$install_dir/overlay.yml"
 # The user's own overrides; created once, never overwritten.
 [ -f "$install_dir/overlay.local.yml" ] || cp "$here/overlay.local.yml.in" "$install_dir/overlay.local.yml"
 mkdir -p "$install_dir/bin"

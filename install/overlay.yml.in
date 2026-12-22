@@ -10,11 +10,15 @@
     - id: speech-to-text
       name: '@DSH@/packages/experimental/speech-to-text/src/index.ts'
       config:
-        defaultProvider: sensevoice-local
+        # sensevoice-local runs on this machine after a one-time model download; deepseek-asr sends the
+        # audio to DeepSeek's speech recognition, billed by duration to the same API key, and downloads nothing.
+        defaultProvider: @SPEECH@
     - id: speech-to-text-sensevoice
       name: '@DSH@/packages/experimental/speech-to-text-sensevoice/src/index.ts'
       config:
         dataRoot: '@DATA@/sensevoice'
+    - id: speech-to-text-deepseek
+      name: '@DSH@/packages/experimental/speech-to-text-deepseek/src/index.ts'
     - id: tool-read-audio
       name: '@DSH@/packages/experimental/tool-read-audio/src/index.ts'
     - id: tool-read-video

@@ -166,13 +166,13 @@ Uniform sampling needs 6× the frames and 1.75× the input tokens to match chang
 | Item | State |
 |---|---|
 | `read_document`, `read_video`, `ask_image`, `memory` | Done, verified end to end on DeepSeek |
-| `read_audio` | Done, verified end to end with the real SenseVoice model (demo 2) |
+| `read_audio` | Done, verified end to end with the real SenseVoice model (demo 2) and, on 0.3.0, with DeepSeek's speech recognition through the same speech service (`setup.sh --cloud-speech`, `setup.ps1 -CloudSpeech`), which needs no model download |
 | Co-canvas (shared browser, marks, pause/take over) | Done, verified end to end on DeepSeek through the real Web UI; Windows uses the built-in Edge |
 | Agent bridge (open and follow Claude Code / Codex / Gemini CLI sessions, share live as their native sessions, two-way memory) | Done, verified end to end on DeepSeek through the Web UI with the real Codex and Gemini CLIs; resuming in Claude Code not exercised (needs a signed-in Claude Code) |
 | Computer use + desktop co-canvas (desktop view, window-grounded marks, Mark on screen, task brief, side questions, timeline and going back) | Done, verified end to end on DeepSeek on a Linux X11 desktop; the Cua Driver runtime ships Windows binaries, Windows not yet fully exercised |
 | Subagents | Co-canvas marks, side answers and the timeline belong to the top-level conversation; a subagent's browser and desktop actions still wait while the user holds control. Memory stores and reflects on top-level turns only |
 | Other model providers | Verified end to end through a custom OpenAI-compatible provider added in Settings → Models: `read_document` on a scanned PDF answered on that route |
-| Speech output | Not started |
+| Speech output | Not planned here: upstream 0.3.0 ships `text-to-speech` and `read-aloud` |
 
 ## What this project wrote
 
