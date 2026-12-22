@@ -15,11 +15,12 @@ import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk }
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import OfficeKit, { OfficeKitError } from '@deepseek-ai/dsh-office-kit'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as ReadDocument from '../src/index.ts'
 import { buildOutline, documentKind, parsePageCount, renderDocument, splitPages } from '../src/index.ts'
 import type { DocumentReadValue } from '../src/index.ts'
@@ -180,6 +181,31 @@ describe('read_document', () => {
     const result = await read(ctx, { file_path: 'notes.docx' })
     expect(result.isError).toBe(false)
     expect(text(result)).toContain('/v1/relay/jobs')
+  }, 120_000)
+
+  it('converts through the Office kit when it is mounted, without the host LibreOffice', async () => {
+    const ctx = await setup()
+    await ctx.plugin(OfficeKit, { outputDirectory: join(home, 'office-outputs') })
+    const convert = vi.spyOn(ctx.get('officeKit')!, 'convert')
+    const resolve = vi.spyOn(ctx.subprocess, 'resolveExecutable')
+    const result = await read(ctx, { file_path: 'notes.docx' })
+    expect(result.isError).toBe(false)
+    expect(text(result)).toContain('/v1/relay/jobs')
+    expect(convert).toHaveBeenCalledTimes(1)
+    expect(resolve.mock.calls.map(([command]) => command)).not.toContain('soffice')
+  }, 120_000)
+
+  it('falls back to the host LibreOffice when the kit has no engine, and reports a document the kit rejects', async () => {
+    const ctx = await setup()
+    let code: 'unavailable' | 'invalid-document' = 'unavailable'
+    ctx.provide('officeKit', { convert: () => Promise.reject(new OfficeKitError(code, `kit says ${code}`)) })
+    const viaHost = await read(ctx, { file_path: 'notes.docx' })
+    expect(viaHost.isError).toBe(false)
+    expect(text(viaHost)).toContain('/v1/relay/jobs')
+    code = 'invalid-document'
+    const rejected = await read(ctx, { file_path: 'notes.docx' })
+    expect(rejected.isError).toBe(true)
+    expect(text(rejected)).toContain('kit says invalid-document')
   }, 120_000)
 
   it('caches extracted text by content', async () => {

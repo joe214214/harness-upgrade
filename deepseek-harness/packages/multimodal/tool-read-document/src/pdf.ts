@@ -1,16 +1,20 @@
 /**
  * PDF access through poppler (`pdfinfo`, `pdftotext`, `pdftoppm`) and Office
- * conversion through LibreOffice. Every call goes through the subprocess seam
- * and every derived text result is cached by source content.
+ * conversion through the Office kit service when it is mounted and has an
+ * engine, otherwise through the host's LibreOffice. Poppler and LibreOffice
+ * calls go through the subprocess seam, and every derived text result is
+ * cached by source content.
  * @module @deepseek-ai/dsh-tool-read-document/pdf
  */
 
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { runMediaCommand } from '@deepseek-ai/dsh-media-core'
 import type { MediaCache } from '@deepseek-ai/dsh-media-core'
+import { OfficeKitError, OfficeSourceKey } from '@deepseek-ai/dsh-office-kit'
+import type { OfficeExtension } from '@deepseek-ai/dsh-office-kit'
 
 const POPPLER_HINT = 'poppler-utils (apt install poppler-utils / brew install poppler)'
 const LIBREOFFICE_HINT = 'LibreOffice (apt install libreoffice / brew install --cask libreoffice)'
@@ -132,19 +136,48 @@ export async function renderPages(
   return { dir, files }
 }
 
+/** Formats the Office kit converts to PDF; OpenDocument and RTF files go to the host's LibreOffice. */
+const KIT_EXTENSIONS: ReadonlySet<string> = new Set<OfficeExtension>(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'])
+
 /**
- * Convert an Office file to PDF with headless LibreOffice.
- * @param ctx - context providing `ctx.subprocess`.
+ * Convert an Office file to PDF. A mounted Office kit converts the formats it accepts with its own
+ * engine, so the host needs no LibreOffice installation; when the kit has no engine, or for the other
+ * formats, headless LibreOffice on the host converts.
+ * @param ctx - context providing `ctx.subprocess` and, optionally, the `officeKit` service.
  * @param sourcePath - host path of the Office file.
+ * @param digest - content hash of the source, the version the kit converts.
  * @param outDir - directory receiving the PDF.
  * @param limits - command deadline.
  * @param signal - cancellation.
  * @returns host path of the produced PDF.
+ * @throws OfficeKitError when the kit's engine rejects the document.
  * @throws Error when LibreOffice produced no PDF.
  */
 export async function convertOfficeToPdf(
-  ctx: Context, sourcePath: string, outDir: string, limits: PdfLimits, signal: AbortSignal,
+  ctx: Context, sourcePath: string, digest: string, outDir: string, limits: PdfLimits, signal: AbortSignal,
 ): Promise<string> {
+  const expected = `${basename(sourcePath, extname(sourcePath))}.pdf`
+  const kit = ctx.get('officeKit')
+  const extension = extname(sourcePath).slice(1).toLowerCase()
+  if (kit !== undefined && KIT_EXTENSIONS.has(extension)) {
+    try {
+      const { pdf } = await kit.convert({
+        extension: extension as OfficeExtension,
+        priority: 'foreground',
+        source: {
+          key: OfficeSourceKey(`read_document:${sourcePath}`),
+          version: digest,
+          read: async read => ({ bytes: await readFile(sourcePath, { signal: read }), version: digest }),
+        },
+      }, signal)
+      const produced = join(outDir, expected)
+      await writeFile(produced, pdf)
+      return produced
+    } catch (error: unknown) {
+      // A kit without an engine is a deployment fact, not a bad document: the host's LibreOffice is tried next.
+      if (!(error instanceof OfficeKitError) || error.code !== 'unavailable') throw error
+    }
+  }
   // A private profile directory keeps concurrent conversions from fighting
   // over the user's LibreOffice profile lock.
   const profile = join(outDir, 'lo-profile')
@@ -156,7 +189,6 @@ export async function convertOfficeToPdf(
     maxStderrBytes: 4096,
     signal,
   }, LIBREOFFICE_HINT)
-  const expected = `${basename(sourcePath, extname(sourcePath))}.pdf`
   const produced = (await readdir(outDir)).find(name => name === expected)
   if (produced === undefined) throw new Error(`LibreOffice did not produce a PDF for "${basename(sourcePath)}"`)
   return join(outDir, produced)

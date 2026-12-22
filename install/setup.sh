@@ -47,7 +47,7 @@ if [ ${#missing[@]} -gt 0 ]; then
   else echo "  install with: sudo apt install poppler-utils ffmpeg"; fi
   echo "  (the tools that need them report this at call time; everything else works)"
 fi
-have soffice || echo "  optional: LibreOffice (soffice) lets read_document open .docx/.pptx/.xlsx"
+have soffice || echo "  optional: LibreOffice (soffice) lets read_document open OpenDocument files, and Office files in dsh-mm headless; the Web UI converts .docx/.pptx/.xlsx with its own engine"
 
 mkdir -p "$install_dir" "$dsh_home"
 step "Installing dependencies (a few minutes the first time)"

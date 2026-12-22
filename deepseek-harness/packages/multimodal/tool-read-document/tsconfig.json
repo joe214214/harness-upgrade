@@ -17,6 +17,7 @@
     { "path": "../../attachment/attachment" },
     { "path": "../../subprocess/subprocess" },
     { "path": "../../session/working-directory" },
-    { "path": "../media-core" }
+    { "path": "../media-core" },
+    { "path": "../../document/office-kit" }
   ]
 }

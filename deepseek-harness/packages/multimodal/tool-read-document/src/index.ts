@@ -219,7 +219,7 @@ export function apply(ctx: Context, config: Config): void {
         let pdfPath = sourcePath
         let digest = await hashFile(sourcePath, exec.signal)
         if (kind === 'office') {
-          pdfPath = await convertOfficeToPdf(ctx, sourcePath, work, limits, exec.signal)
+          pdfPath = await convertOfficeToPdf(ctx, sourcePath, digest, work, limits, exec.signal)
           digest = await hashFile(pdfPath, exec.signal)
         }
         const text = await extractText(ctx, pdfPath, digest, cache, limits, exec.signal)
