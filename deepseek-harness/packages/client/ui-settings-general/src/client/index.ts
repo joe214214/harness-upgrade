@@ -45,6 +45,7 @@ import { GeneralSection, type GeneralSectionInjected } from './GeneralSection.ts
 import { SettingsSectionView } from './SettingsSectionView.tsx'
 import { GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, DataGroup, UpdatesGroup } from './GeneralGroup.tsx'
 import { CurrentVersionRow, type CurrentVersionRowInjected } from './CurrentVersionRow.tsx'
+import { ManageModelsLink } from './ManageModelsLink.tsx'
 import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.tsx'
 import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
@@ -292,7 +293,14 @@ export function apply(ctx: ClientContext): void {
         },
         inject: shellInjected,
       }, SettingsRoot)
-      return () => { disposeCommand(); disposeSlot() }
+      // The model menu links to the Models section, where API keys and providers are entered.
+      const disposeManage = ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
+        name: 'conversation.input.model.options',
+        id: 'manage-models',
+        locale: NS,
+        inject: () => ({ openModels: () => { shellInstance.actions.openSection('models') } }),
+      }, ManageModelsLink))
+      return () => { disposeCommand(); disposeSlot(); disposeManage() }
     }))
 
   ctx.slots.inject('settings.trigger', () =>

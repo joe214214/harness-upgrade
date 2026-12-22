@@ -47,6 +47,12 @@ export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, strin
   'packages/experimental/client-ui-sidechat': '@deepseek-ai/dsh-client-ui-sidechat',
   'packages/experimental/client-ui-slot-inspector': '@deepseek-ai/dsh-client-ui-slot-inspector',
   'packages/experimental/llm-mock': '@deepseek-ai/dsh-llm-mock',
+  'packages/experimental/tool-read-audio': '@deepseek-ai/dsh-tool-read-audio',
+  'packages/experimental/tool-read-video': '@deepseek-ai/dsh-tool-read-video',
+  'packages/experimental/co-canvas': '@deepseek-ai/dsh-co-canvas',
+  'packages/experimental/client-ui-co-canvas': '@deepseek-ai/dsh-client-ui-co-canvas',
+  'packages/experimental/agent-bridge': '@deepseek-ai/dsh-agent-bridge',
+  'packages/experimental/client-ui-agent-bridge': '@deepseek-ai/dsh-client-ui-agent-bridge',
 } satisfies Record<`packages/experimental/${string}`, `@deepseek-ai/dsh-${string}`>
 
 /** Legacy npm namespace, allowed only in `LEGACY_PREFIXED_EXPERIMENTAL_PACKAGE_DIRECTORIES`. */

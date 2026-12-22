@@ -7,7 +7,8 @@
  */
 
 import { globSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import { Context, Service } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
 import type { ToolSchema } from '@deepseek-ai/dsh-llm'
@@ -61,6 +62,13 @@ import * as ToolPresent from '@deepseek-ai/dsh-tool-present'
 import * as ToolDocument from '@deepseek-ai/dsh-tool-document'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
 import * as ToolFsSearch from '@deepseek-ai/dsh-tool-fs-search'
+import * as ToolReadDocument from '@deepseek-ai/dsh-tool-read-document'
+import * as ToolReadAudio from '@deepseek-ai/dsh-tool-read-audio'
+import * as ToolReadVideo from '@deepseek-ai/dsh-tool-read-video'
+import * as VisionBridge from '@deepseek-ai/dsh-vision-bridge'
+import { agentBridgeTools } from '@deepseek-ai/dsh-agent-bridge'
+import { askUserToMarkTool } from '@deepseek-ai/dsh-co-canvas'
+import * as Memory from '@deepseek-ai/dsh-memory'
 import * as ToolStrReplaceEditor from '@deepseek-ai/dsh-tool-str-replace-editor'
 import TerminalSessionService from '@deepseek-ai/dsh-terminal'
 import * as ToolPty from '@deepseek-ai/dsh-tool-terminal'
@@ -492,6 +500,94 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     note:
       'glob and grep are unconditional discovery tools that spawn the packaged ripgrep binary (`@vscode/ripgrep`) through ctx.subprocess as ordinary foreground calls (never background jobs) — no host `rg` install and no shell layer. The catalog uses `sampleOverCapGlobResults: true`; deployments must choose that behavior explicitly. Capped results save the complete formatted list through the optional ctx.spillStore backend; returned locators are follow-up-readable/searchable when the backend exposes local paths in co-located deployments.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-read-document',
+    dir: 'tool-read-document',
+    source: 'packages/multimodal/tool-read-document/src/index.ts',
+    requires: ['ctx.tools', 'ctx.fs', 'ctx.subprocess', 'ctx.attachments + an image-capable route (page images)', 'poppler and LibreOffice on the host'],
+    writes: ['tool/call', 'durable attachment (page images)', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(LocalSubprocessRuntime)
+      await ctx.plugin(ToolReadDocument)
+    },
+    note: 'Without `pages` a short document returns whole and a long one returns a per-page outline. Page images are returned only for pages without a text layer (or every page in `image` mode) and only when an attachment store is mounted and the routed model declares image input; otherwise each such page carries a note.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-read-audio',
+    dir: 'tool-read-audio',
+    source: 'packages/experimental/tool-read-audio/src/index.ts',
+    requires: ['ctx.tools', 'ctx.fs', 'ctx.subprocess', 'ctx.speechToText (at call time)', 'ffmpeg on the host'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(LocalSubprocessRuntime)
+      await ctx.plugin(ToolReadAudio)
+    },
+    note: 'Timestamps come from silence-aware segmentation: each segment is transcribed separately through the speech seam. A transcript over `maxTranscriptChars` returns a time index instead, and `start`/`end` select a window from the cached whole-file transcript.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-read-video',
+    dir: 'tool-read-video',
+    source: 'packages/experimental/tool-read-video/src/index.ts',
+    requires: ['ctx.tools', 'ctx.fs', 'ctx.subprocess', 'ctx.attachments + an image-capable route (frames)', 'ctx.speechToText (speech, at call time)', 'ffmpeg on the host'],
+    writes: ['tool/call', 'durable attachment (frames)', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(LocalSubprocessRuntime)
+      await ctx.plugin(ToolReadVideo)
+    },
+    note: 'Frames are the largest visual changes ranked by scene score (or uniformly spaced when configured) within the requested window and merged with the read_audio transcript into one timeline; a narrower window spends the same frame budget on a shorter span.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-vision-bridge',
+    dir: 'vision-bridge',
+    source: 'packages/multimodal/vision-bridge/src/index.ts',
+    requires: ['ctx.tools', 'ctx.fs', 'ctx.llm', 'ctx.attachments', 'a configured image-capable model'],
+    writes: ['tool/call', 'durable attachment (the asked image)', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(CatalogAttachmentStore)
+      await ctx.plugin(LlmRuntime)
+      await ctx.plugin(VisionBridge)
+    },
+    note: 'The image and question go to the configured image-capable model in an auxiliary request; only the text answer returns, so a text-only route can use images without image blocks entering its history.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-co-canvas',
+    dir: 'co-canvas',
+    source: 'packages/experimental/co-canvas/src/index.ts',
+    requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.typert', 'a Chromium the Host can launch', 'the co-canvas Web tab'],
+    writes: ['tool/call', 'tool/result', 'user marks attached to later tool results'],
+    // Only the tool is mounted: the service would launch the shared browser.
+    mount(ctx) {
+      ctx.tools.register(askUserToMarkTool(() => Promise.resolve({ text: '', images: [] })))
+      return Promise.resolve()
+    },
+    note: 'The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-agent-bridge',
+    dir: 'agent-bridge',
+    source: 'packages/experimental/agent-bridge/src/tools.ts',
+    requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.typert', 'session files of Claude Code, Codex, or Gemini CLI on this machine'],
+    writes: ['tool/call', 'tool/result', 'relayed messages of followed sessions', 'session and memory files of the other agents'],
+    // Only the tools are mounted: the service would poll and write the other agents' files.
+    mount(ctx) {
+      for (const tool of agentBridgeTools({
+        list: () => '', open: () => '', read: () => '', share: () => Promise.resolve(''), memory: () => '',
+      })) ctx.tools.register(tool)
+      return Promise.resolve()
+    },
+    note: 'Opening a session follows it: messages the other agent adds later are relayed at the next step boundary. Sharing writes the conversation as a native session of each agent after every turn; Codex imports it through its own importer.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-memory',
+    dir: 'memory',
+    source: 'packages/memory/memory/src/index.ts',
+    requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.llm (reflect pass)'],
+    writes: ['tool/call', 'tool/result', 'MEMORY.md and episodic.db under the configured root'],
+    async mount(ctx) {
+      await ctx.plugin(Memory, { root: join(tmpdir(), 'dsh-tool-catalog-memory') })
+    },
+    note: 'MEMORY.md is also placed in every request as runtime context. After each turn the plugin stores the turn in episodic memory and, with `reflect` on, files durable facts it extracts with one auxiliary request on the agent\'s route.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-exec-host',

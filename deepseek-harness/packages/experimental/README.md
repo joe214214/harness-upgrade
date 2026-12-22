@@ -65,6 +65,10 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`api-speech-to-text`](api-speech-to-text/README.md) | Authenticated transient transcription Remote | `ctx.speechController` |
 | [`client-ui-voice-input`](client-ui-voice-input/README.md) | Microphone capture and guarded draft insertion | — |
 | [`client-ui-connectors`](client-ui-connectors/README.md) | Default-disabled Connectors tab of the Plugins page: lists, installs, and opens the official connectors and manages custom MCP servers | — |
+| [`agent-bridge`](agent-bridge/README.md) | Sessions and memory shared live with Claude Code, Codex, and Gemini CLI | `ctx.agentBridge` |
+| [`client-ui-agent-bridge`](client-ui-agent-bridge/README.md) | Sharing, opening, and memory status for the agent bridge in the right Sidebar | — |
+| [`co-canvas`](co-canvas/README.md) | Shared browser the user watches, marks, and takes over while the agent works | `ctx.coCanvas` |
+| [`client-ui-co-canvas`](client-ui-co-canvas/README.md) | Live view, marking tools, and control buttons in the right Sidebar | — |
 | [`plugin-market-bundle`](plugin-market-bundle/README.md) | Default-disabled optional custom plugin indexes: the index service and the Discover tab | — |
 | [`liveshare`](liveshare/README.md) | Opt-in LiveShare host bundle: Relay-backed Session sharing at the `view` or `write` tier, with forking and attachment uploads as independent switches | injects `connection`; serves the viewer page through the Host's web resources |
 | [`liveshare-protocol`](liveshare-protocol/README.md) | Wire frames and the identity contract shared by the owner bundle and the Relay | library and protocol — no ctx key |

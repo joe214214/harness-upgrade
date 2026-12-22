@@ -34,6 +34,13 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-str-replace-editor` | `str_replace_editor` | `ctx.tools`, `ctx.fs` | `tool/call`, `fs/observed after view presence/absence, edit absence, or successful mutation`, `tool/result` | - | Standalone view/create/unique literal replace/line insert tool over the filesystem seam; it composes with any shell or terminal API. |
 | `@deepseek-ai/dsh-tool-fs` | `apply_patch`, `edit`, `read`, `read_image`, `write` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.systemPrompt`, `ctx.attachments (image-tool registration)`, `ctx.llm + an image-capable route (image-tool execution)` | `tool/call`, `fs/write-intent, fs/edit-intent, or fs/delete-intent for mutations`, `fs/observed after read presence/absence or successful file operation`, `durable attachment (read_image)`, `tool/result` | - | The read-before-write/edit policy is added by `@deepseek-ai/dsh-fs-observation-policy` (an `fs/*` event-gate plugin, no schema change); the shipped compositions leave its row disabled, so mutations are unconditional unless a deployment enables it. The image tool is not registered without `ctx.attachments`; its schema is route-independent, and execution refuses unless the exact routed model declares image input. `apply_patch` registers when `applyPatch` resolves to true; unset, it follows `edit`, so every shipped composition that keeps `edit` offers it, including the Web `standard`, `ptc`, and `cordis` presets. |
 | `@deepseek-ai/dsh-tool-fs-search` | `glob`, `grep` | `ctx.workingDirectory`, `ctx.tools`, `ctx.subprocess`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | glob and grep are unconditional discovery tools that spawn the packaged ripgrep binary (`@vscode/ripgrep`) through ctx.subprocess as ordinary foreground calls (never background jobs) — no host `rg` install and no shell layer. The catalog uses `sampleOverCapGlobResults: true`; deployments must choose that behavior explicitly. Capped results save the complete formatted list through the optional ctx.spillStore backend; returned locators are follow-up-readable/searchable when the backend exposes local paths in co-located deployments. |
+| `@deepseek-ai/dsh-tool-read-document` | `read_document` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.attachments + an image-capable route (page images)`, `poppler and LibreOffice on the host` | `tool/call`, `durable attachment (page images)`, `tool/result` | - | Without `pages` a short document returns whole and a long one returns a per-page outline. Page images are returned only for pages without a text layer (or every page in `image` mode) and only when an attachment store is mounted and the routed model declares image input; otherwise each such page carries a note. |
+| `@deepseek-ai/dsh-tool-read-audio` | `read_audio` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.speechToText (at call time)`, `ffmpeg on the host` | `tool/call`, `tool/result` | - | Timestamps come from silence-aware segmentation: each segment is transcribed separately through the speech seam. A transcript over `maxTranscriptChars` returns a time index instead, and `start`/`end` select a window from the cached whole-file transcript. |
+| `@deepseek-ai/dsh-tool-read-video` | `read_video` | `ctx.tools`, `ctx.fs`, `ctx.subprocess`, `ctx.attachments + an image-capable route (frames)`, `ctx.speechToText (speech, at call time)`, `ffmpeg on the host` | `tool/call`, `durable attachment (frames)`, `tool/result` | - | Frames are the largest visual changes ranked by scene score (or uniformly spaced when configured) within the requested window and merged with the read_audio transcript into one timeline; a narrower window spends the same frame budget on a shorter span. |
+| `@deepseek-ai/dsh-vision-bridge` | `ask_image` | `ctx.tools`, `ctx.fs`, `ctx.llm`, `ctx.attachments`, `a configured image-capable model` | `tool/call`, `durable attachment (the asked image)`, `tool/result` | - | The image and question go to the configured image-capable model in an auxiliary request; only the text answer returns, so a text-only route can use images without image blocks entering its history. |
+| `@deepseek-ai/dsh-co-canvas` | `ask_user_to_mark` | `ctx.tools`, `ctx.systemPrompt`, `ctx.typert`, `a Chromium the Host can launch`, `the co-canvas Web tab` | `tool/call`, `tool/result`, `user marks attached to later tool results` | - | The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result. |
+| `@deepseek-ai/dsh-agent-bridge` | `external_memory`, `external_sessions`, `open_external_session`, `read_external_session`, `share_session` | `ctx.tools`, `ctx.systemPrompt`, `ctx.typert`, `session files of Claude Code, Codex, or Gemini CLI on this machine` | `tool/call`, `tool/result`, `relayed messages of followed sessions`, `session and memory files of the other agents` | - | Opening a session follows it: messages the other agent adds later are relayed at the next step boundary. Sharing writes the conversation as a native session of each agent after every turn; Codex imports it through its own importer. |
+| `@deepseek-ai/dsh-memory` | `memory_read`, `memory_replace`, `memory_rewrite`, `memory_write`, `recall` | `ctx.tools`, `ctx.systemPrompt`, `ctx.llm (reflect pass)` | `tool/call`, `tool/result`, `MEMORY.md and episodic.db under the configured root` | - | MEMORY.md is also placed in every request as runtime context. After each turn the plugin stores the turn in episodic memory and, with `reflect` on, files durable facts it extracts with one auxiliary request on the agent's route. |
 | `@deepseek-ai/dsh-tool-exec-host` | `change_host`, `list_host` | `ctx.tools`, `ctx.execHosts`, `ctx.sessionProjections`, `ctx.systemPrompt`, `ctx.workingDirectory`, `a calling Agent (change_host)` | `tool/call`, `workspace-root/change`, `tool/result` | - | In the switch style, `allowHostSwitch: true` registers `list_host` and `change_host`; the catalog opts in. With the flag off, the switch-style mount registers neither tool, but Host plugins can still select a host through `ctx.toolExecHosts`. The `parameter` and `prefix` styles register neither tool and add a host parameter or prefixed copies to the tools that support execution hosts. |
 | `@deepseek-ai/dsh-tool-terminal` | `terminal_close`, `terminal_list`, `terminal_open`, `terminal_read`, `terminal_send`, `terminal_signal` | `ctx.workingDirectory`, `ctx.tools`, `ctx.terminals`, `ctx.systemPrompt`, `ctx.jobs at call time for run_in_background` | `tool/call`, `tool/result` | - | The six terminal tools are opt-in and complement one-shot shell/filesystem tools. `terminal_send(run_in_background: true)` registers with `ctx.jobs`; TUI, named key sequences, BEL, resize, auto-start, and cross-agent sharing are absent from the schema. |
 | `@deepseek-ai/dsh-terminal-panel` | `user_terminal_list`, `user_terminal_read` | `ctx.tools`, `ctx.systemPrompt`, `ctx.terminals`, `ctx.terminalController`, `ctx.sandboxPolicy`, `a calling Agent` | `tool/call`, `tool/result` | - | The package also serves the six `terminal_*` tools from Web sidebar terminals. `user_terminal_list` and `user_terminal_read` only read terminals the user controls; `readUserTerminals: false` removes both. |
@@ -1572,6 +1579,443 @@ Search file contents with a ripgrep regular expression. Returns matching lines w
 Source: [`packages/fs/tool-fs-search/src/index.ts`](../packages/fs/tool-fs-search/src/index.ts)
 
 glob and grep are unconditional discovery tools that spawn the packaged ripgrep binary (`@vscode/ripgrep`) through ctx.subprocess as ordinary foreground calls (never background jobs) — no host `rg` install and no shell layer. The catalog uses `sampleOverCapGlobResults: true`; deployments must choose that behavior explicitly. Capped results save the complete formatted list through the optional ctx.spillStore backend; returned locators are follow-up-readable/searchable when the backend exposes local paths in co-located deployments.
+
+<a id="deepseek-aidsh-tool-read-document"></a>
+
+## `@deepseek-ai/dsh-tool-read-document`
+
+### `read_document`
+
+Read a PDF or Office document (.pdf, .docx, .pptx, .xlsx, .odt, …). Without pages: returns the whole text of a short document, or a per-page outline of a long one. With pages: returns those pages; scanned pages, slides and figures come back as page images when the model accepts images. Use mode "image" to see a page's layout, tables or charts even when it has text.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "file_path": {
+      "type": "string",
+      "description": "Path to the document."
+    },
+    "pages": {
+      "type": "string",
+      "description": "Pages to read, 1-based: \"3\", \"2-5\" or \"1,4-6\". At most 10 per call."
+    },
+    "mode": {
+      "type": "string",
+      "description": "auto (default): images only for pages without a text layer; text: never images; image: an image for every selected page.",
+      "enum": [
+        "auto",
+        "text",
+        "image"
+      ]
+    }
+  },
+  "required": [
+    "file_path"
+  ]
+}
+```
+
+Source: [`packages/multimodal/tool-read-document/src/index.ts`](../packages/multimodal/tool-read-document/src/index.ts)
+
+Without `pages` a short document returns whole and a long one returns a per-page outline. Page images are returned only for pages without a text layer (or every page in `image` mode) and only when an attachment store is mounted and the routed model declares image input; otherwise each such page carries a note.
+
+<a id="deepseek-aidsh-tool-read-audio"></a>
+
+## `@deepseek-ai/dsh-tool-read-audio`
+
+### `read_audio`
+
+Transcribe an audio or video file (.mp3, .wav, .m4a, .mp4, …) into timestamped text. A short recording returns the whole transcript; a long one returns a time index, then call again with start/end to read a part. Timestamps let you quote exactly when something was said.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "file_path": {
+      "type": "string",
+      "description": "Path to the audio or video file."
+    },
+    "start": {
+      "type": "string",
+      "description": "Window start: seconds, MM:SS or HH:MM:SS. Default: beginning."
+    },
+    "end": {
+      "type": "string",
+      "description": "Window end: seconds, MM:SS or HH:MM:SS. Default: end of file."
+    }
+  },
+  "required": [
+    "file_path"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-read-audio/src/index.ts`](../packages/experimental/tool-read-audio/src/index.ts)
+
+Timestamps come from silence-aware segmentation: each segment is transcribed separately through the speech seam. A transcript over `maxTranscriptChars` returns a time index instead, and `start`/`end` select a window from the cached whole-file transcript.
+
+<a id="deepseek-aidsh-tool-read-video"></a>
+
+## `@deepseek-ai/dsh-tool-read-video`
+
+### `read_video`
+
+Watch a video file (.mp4, .mov, .webm, screen recordings, …): returns keyframes at the largest visual changes and the spoken audio, merged into one timestamped timeline. Start with the whole video, then call again with start/end around a moment to see it in more detail.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "file_path": {
+      "type": "string",
+      "description": "Path to the video file."
+    },
+    "start": {
+      "type": "string",
+      "description": "Window start: seconds, MM:SS or HH:MM:SS. Default: beginning."
+    },
+    "end": {
+      "type": "string",
+      "description": "Window end: seconds, MM:SS or HH:MM:SS. Default: end of video."
+    },
+    "transcript": {
+      "type": "boolean",
+      "description": "Include the spoken audio. Default true."
+    }
+  },
+  "required": [
+    "file_path"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-read-video/src/index.ts`](../packages/experimental/tool-read-video/src/index.ts)
+
+Frames are the largest visual changes ranked by scene score (or uniformly spaced when configured) within the requested window and merged with the read_audio transcript into one timeline; a narrower window spends the same frame budget on a shorter span.
+
+<a id="deepseek-aidsh-vision-bridge"></a>
+
+## `@deepseek-ai/dsh-vision-bridge`
+
+### `ask_image`
+
+Ask a question about an image file (PNG/JPEG/WebP/GIF) and get a text answer from a vision model. Use it when you cannot view images yourself, e.g. screenshots, diagrams, scanned pages, or frames saved by other tools.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "file_path": {
+      "type": "string",
+      "description": "Path to the image file."
+    },
+    "question": {
+      "type": "string",
+      "description": "What you need to know; ask for exact text when it matters."
+    }
+  },
+  "required": [
+    "file_path",
+    "question"
+  ]
+}
+```
+
+Source: [`packages/multimodal/vision-bridge/src/index.ts`](../packages/multimodal/vision-bridge/src/index.ts)
+
+The image and question go to the configured image-capable model in an auxiliary request; only the text answer returns, so a text-only route can use images without image blocks entering its history.
+
+<a id="deepseek-aidsh-co-canvas"></a>
+
+## `@deepseek-ai/dsh-co-canvas`
+
+### `ask_user_to_mark`
+
+Ask the user to point at something in the shared browser, and wait for their answer. They see your question beside the live page and answer by marking it; you get each marked element with a CSS selector. Use it when the target is ambiguous or you cannot find it, instead of guessing.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "question": {
+      "type": "string",
+      "description": "What the user should mark, e.g. \"Which Submit button should I press?\""
+    }
+  },
+  "required": [
+    "question"
+  ]
+}
+```
+
+Source: [`packages/experimental/co-canvas/src/index.ts`](../packages/experimental/co-canvas/src/index.ts)
+
+The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result.
+
+<a id="deepseek-aidsh-agent-bridge"></a>
+
+## `@deepseek-ai/dsh-agent-bridge`
+
+### `external_memory`
+
+Read a memory or user-level instruction file of Claude Code, Codex, or Gemini CLI listed in <external_agent_memory>. Without a path, list them.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "A path listed in <external_agent_memory>."
+    }
+  }
+}
+```
+
+Source: [`packages/experimental/agent-bridge/src/tools.ts`](../packages/experimental/agent-bridge/src/tools.ts)
+
+### `external_sessions`
+
+List sessions of Claude Code, Codex, and Gemini CLI on this machine, best matches first, then sessions of the current workspace, then the newest. Use it when the user refers to work done in another coding agent.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "agent": {
+      "type": "string",
+      "description": "Only this agent.",
+      "enum": [
+        "claude",
+        "codex",
+        "gemini"
+      ]
+    },
+    "query": {
+      "type": "string",
+      "description": "Words to look for in the title or working directory."
+    }
+  }
+}
+```
+
+Source: [`packages/experimental/agent-bridge/src/tools.ts`](../packages/experimental/agent-bridge/src/tools.ts)
+
+### `open_external_session`
+
+Read another agent's session (the newest messages that fit) and keep following it: messages that agent adds later arrive in this conversation as <external_session_update>. Use read_external_session for older messages.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "agent": {
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex",
+        "gemini"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "description": "Session id from external_sessions."
+    },
+    "follow": {
+      "type": "boolean",
+      "description": "Keep following new messages (default true)."
+    }
+  },
+  "required": [
+    "agent",
+    "id"
+  ]
+}
+```
+
+Source: [`packages/experimental/agent-bridge/src/tools.ts`](../packages/experimental/agent-bridge/src/tools.ts)
+
+### `read_external_session`
+
+Read a range of messages of another agent's session, by position (0 is the first message).
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "agent": {
+      "type": "string",
+      "enum": [
+        "claude",
+        "codex",
+        "gemini"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "start": {
+      "type": "number"
+    },
+    "count": {
+      "type": "number",
+      "description": "Messages to read (default 20)."
+    }
+  },
+  "required": [
+    "agent",
+    "id",
+    "start"
+  ]
+}
+```
+
+Source: [`packages/experimental/agent-bridge/src/tools.ts`](../packages/experimental/agent-bridge/src/tools.ts)
+
+### `share_session`
+
+Share this conversation live with Claude Code, Codex, or Gemini CLI: it is written as a native session of that agent and kept up to date after each turn, and what the other agent adds there is relayed back here. Returns the command that continues it in that agent.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "claude",
+          "codex",
+          "gemini"
+        ]
+      }
+    }
+  },
+  "required": [
+    "agents"
+  ]
+}
+```
+
+Source: [`packages/experimental/agent-bridge/src/tools.ts`](../packages/experimental/agent-bridge/src/tools.ts)
+
+Opening a session follows it: messages the other agent adds later are relayed at the next step boundary. Sharing writes the conversation as a native session of each agent after every turn; Codex imports it through its own importer.
+
+<a id="deepseek-aidsh-memory"></a>
+
+## `@deepseek-ai/dsh-memory`
+
+### `memory_read`
+
+Read the whole long-term memory file (MEMORY.md), including source tags.
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/memory/memory/src/index.ts`](../packages/memory/memory/src/index.ts)
+
+### `memory_replace`
+
+Replace one exact, unique substring of MEMORY.md to fix or update a fact; an empty replacement deletes it.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "old": {
+      "type": "string"
+    },
+    "new": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "old",
+    "new"
+  ]
+}
+```
+
+Source: [`packages/memory/memory/src/index.ts`](../packages/memory/memory/src/index.ts)
+
+### `memory_rewrite`
+
+Replace the whole MEMORY.md to consolidate it: merge duplicates, drop stale facts, compress details. Keep the "## section" / "- fact" format.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "text"
+  ]
+}
+```
+
+Source: [`packages/memory/memory/src/index.ts`](../packages/memory/memory/src/index.ts)
+
+### `memory_write`
+
+Save one durable fact to long-term memory: a user preference, project convention or decision that should still hold in future sessions. Fails when memory is full; then consolidate with memory_rewrite first.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "section": {
+      "type": "string",
+      "enum": [
+        "user",
+        "project",
+        "decisions",
+        "general"
+      ]
+    },
+    "fact": {
+      "type": "string",
+      "description": "One self-contained line."
+    }
+  },
+  "required": [
+    "section",
+    "fact"
+  ]
+}
+```
+
+Source: [`packages/memory/memory/src/index.ts`](../packages/memory/memory/src/index.ts)
+
+### `recall`
+
+Search earlier sessions' conversations, tool results and media transcripts by keywords. Use when the user refers to previous work that is not in long-term memory.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "query"
+  ]
+}
+```
+
+Source: [`packages/memory/memory/src/index.ts`](../packages/memory/memory/src/index.ts)
+
+MEMORY.md is also placed in every request as runtime context. After each turn the plugin stores the turn in episodic memory and, with `reflect` on, files durable facts it extracts with one auxiliary request on the agent's route.
 
 <a id="deepseek-aidsh-tool-exec-host"></a>
 

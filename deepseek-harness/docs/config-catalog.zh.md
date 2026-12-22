@@ -57,6 +57,50 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-action-cards -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-agent-bridge -->
+<a id="deepseek-aidsh-agent-bridge"></a>
+
+## `@deepseek-ai/dsh-agent-bridge`
+
+- `inject`: `tools` · `systemPrompt` · `typert`
+- `source`: [`packages/experimental/agent-bridge/src/index.ts`](../packages/experimental/agent-bridge/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings: where each agent keeps its data, budgets, and what to share. */
+export interface Config {
+  /** Claude Code's data directory; omission uses `CLAUDE_CONFIG_DIR` or `~/.claude`. */
+  claudeHome?: string | undefined
+  /** Codex's data directory; omission uses `CODEX_HOME` or `~/.codex`. */
+  codexHome?: string | undefined
+  /** Gemini CLI's data directory; omission uses `~/.gemini`. */
+  geminiHome?: string | undefined
+  /** Where the bridge keeps what it follows and shares. */
+  stateDir: string
+  /** DeepSeek Harness's long-term memory file to share; empty disables memory sharing. */
+  memoryFile: string
+  /** Write DeepSeek Harness memory into each agent. */
+  shareMemoryWith: ExternalAgent[]
+  /** Codex executable used for Codex export. */
+  codexCommand: string
+  /** Longest wait for one Codex import. */
+  codexTimeoutMs: number
+  /** How often followed sessions and the memory file are checked. */
+  pollMs: number
+  /** Most sessions listed. */
+  listLimit: number
+  /** Characters of transcript delivered when a session is opened. */
+  openChars: number
+  /** Characters of new messages delivered in one update. */
+  updateChars: number
+  /** Characters of external memory previews in the runtime context. */
+  memoryContextChars: number
+}
+
+/** Coding agents whose sessions and memory the bridge reads and writes. */
+export type ExternalAgent = 'claude' | 'codex' | 'gemini'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-bridge -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-agent-default-model -->
 <a id="deepseek-aidsh-agent-default-model"></a>
 
@@ -1002,6 +1046,85 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-trajectory -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-co-canvas -->
+<a id="deepseek-aidsh-co-canvas"></a>
+
+## `@deepseek-ai/dsh-co-canvas`
+
+- `inject`: `tools` · `systemPrompt` · `typert`
+- `source`: [`packages/experimental/co-canvas/src/index.ts`](../packages/experimental/co-canvas/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the shared browser and of mark delivery. */
+export interface Config {
+  /** CDP port the agent's browser tools attach to. */
+  debugPort: number
+  /** Run the browser without a window; the Web panel shows it either way. */
+  headless: boolean
+  /** Chromium executable; omission uses `channel` or Playwright's browser. */
+  executablePath?: string | undefined
+  /** Installed browser channel, e.g. `chrome` or `msedge`. */
+  channel?: string | undefined
+  /** Browser profile directory. */
+  userDataDir: string
+  /** Page opened at launch. */
+  startUrl: string
+  /** Viewport width in CSS pixels. */
+  viewportWidth: number
+  /** Viewport height in CSS pixels. */
+  viewportHeight: number
+  /** JPEG quality of live frames. */
+  frameQuality: number
+  /** Inject the marking toolbar into every page, for marking directly in the browser window. */
+  pageToolbar: boolean
+  /** Regular expression matching the agent's browser tool names; matching calls wait while the user holds control. */
+  gatedTools: string
+  /** Most marks listed in one delivery. */
+  maxMarksPerMessage: number
+  /** Most cropped screenshots attached to one delivery on image-capable routes; zero disables them. */
+  maxCropsPerMessage: number
+  /** Context pixels around a cropped mark. */
+  cropMargin: number
+  /** How long ask_user_to_mark waits for an answer. */
+  askTimeoutMs: number
+  /** Offer the primary display as a second surface: live view, marks, and marking on the real screen. */
+  desktop: boolean
+  /** Pause between live desktop frames. */
+  desktopFrameIntervalMs: number
+  /** Longest edge of a live desktop frame in pixels; larger screens are scaled down. */
+  desktopMaxFrameEdge: number
+  /** Regular expression matching the agent's desktop action tool names; matching calls wait while the user holds control. */
+  gatedDesktopTools: string
+  /**
+   * Regular expression for global tools hidden from every agent, such as the computer-use provider's
+   * duplicate browser tools; empty hides nothing.
+   */
+  hiddenTools: string
+  /**
+   * Regular expression for windows never named as the target of a mark or action, matched against
+   * title or application, such as invisible full-screen overlays; empty ignores none.
+   */
+  ignoredWindows: string
+  /** Directory of the timeline's frames and of the panel's settings. */
+  dataDir: string
+  /** Provider of the side-question model; empty uses the first provider with credentials that offers it. */
+  askProvider: string
+  /** Model that answers side questions and summarizes the task brief, until the user picks another in the panel. */
+  askModel: string
+  /** Output token cap of one side answer. */
+  askMaxTokens: number
+  /** Deadline of one side answer. */
+  sideTimeoutMs: number
+  /** Most timeline steps kept; older frames are deleted. */
+  timelineMaxSteps: number
+  /** Wait after an action before its screen is recorded, so the screen has settled. */
+  timelineSettleMs: number
+  /** Actions between refreshes of the task brief's summary. */
+  briefEverySteps: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-co-canvas -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-compaction-basic -->
 <a id="deepseek-aidsh-compaction-basic"></a>
@@ -3622,6 +3745,35 @@ export interface McpManagedServerEntry {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-mcp-manager -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-memory -->
+<a id="deepseek-aidsh-memory"></a>
+
+## `@deepseek-ai/dsh-memory`
+
+- `inject`: `tools` · `systemPrompt`
+- `source`: [`packages/memory/memory/src/index.ts`](../packages/memory/memory/src/index.ts)
+
+```ts config-catalog
+/** Plugin config; every field has a validated default. */
+export interface Config {
+  /** Directory holding MEMORY.md and episodic.db. */
+  root?: string
+  /** MEMORY.md byte cap. */
+  capBytes?: number
+  /** Run the reflect pass after each turn. */
+  reflect?: boolean
+  /** Output token cap of one reflect request. */
+  reflectMaxTokens?: number
+  /** Deadline of one reflect request. */
+  reflectTimeoutMs?: number
+  /** Hits returned by one recall. */
+  recallLimit?: number
+  /** Clip length for ordinary tool results stored in episodic memory. */
+  maxToolChars?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-memory -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-message-feedback -->
 <a id="deepseek-aidsh-message-feedback"></a>
 
@@ -5945,6 +6097,110 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-ralph -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-read-audio -->
+<a id="deepseek-aidsh-tool-read-audio"></a>
+
+## `@deepseek-ai/dsh-tool-read-audio`
+
+- `inject`: `tools` · `fs` · `subprocess` · `systemPrompt`
+- `source`: [`packages/experimental/tool-read-audio/src/index.ts`](../packages/experimental/tool-read-audio/src/index.ts)
+
+```ts config-catalog
+/** Plugin config; every field has a validated default. */
+export interface Config {
+  /** Longest transcription segment in seconds. */
+  maxSegmentSeconds?: number
+  /** A segment ends at the first pause after this many seconds. */
+  minSegmentSeconds?: number
+  /** silencedetect noise floor. */
+  silenceNoise?: string
+  /** Shortest pause counted as silence, in seconds. */
+  silenceSeconds?: number
+  /** Longest file accepted, in seconds. */
+  maxDurationSeconds?: number
+  /** Transcript characters returned before switching to a time index. */
+  maxTranscriptChars?: number
+  /** Length of one entry of the time index, in seconds. */
+  indexBlockSeconds?: number
+  /** Deadline for each ffmpeg command. */
+  commandTimeoutMs?: number
+  /** Start speech provider preparation (e.g. the first model download) when it is not ready. */
+  autoPrepare?: boolean
+  /** Deadline for that preparation. */
+  prepareTimeoutMs?: number
+  /** Directory for cached transcripts. */
+  cacheDir?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-read-audio -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-read-document -->
+<a id="deepseek-aidsh-tool-read-document"></a>
+
+## `@deepseek-ai/dsh-tool-read-document`
+
+- `inject`: `tools` · `fs` · `subprocess` · `systemPrompt`
+- `source`: [`packages/multimodal/tool-read-document/src/index.ts`](../packages/multimodal/tool-read-document/src/index.ts)
+
+```ts config-catalog
+/** Plugin config; every field has a validated default. */
+export interface Config {
+  /** Most pages one call may select. */
+  maxPagesPerCall?: number
+  /** Most page images one call may return. */
+  maxImagesPerCall?: number
+  /** A page with fewer text characters than this is treated as having no text layer. */
+  textLayerMinChars?: number
+  /** Render resolution for page images. */
+  renderDpi?: number
+  /** A document whose whole text is at most this long is returned whole when `pages` is omitted. */
+  wholeTextMaxChars?: number
+  /** Per-page text cap in characters. */
+  maxPageChars?: number
+  /** Deadline for each poppler or LibreOffice command. */
+  commandTimeoutMs?: number
+  /** Directory for cached text extraction results. */
+  cacheDir?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-read-document -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-read-video -->
+<a id="deepseek-aidsh-tool-read-video"></a>
+
+## `@deepseek-ai/dsh-tool-read-video`
+
+- `inject`: `tools` · `fs` · `subprocess`
+- `source`: [`packages/experimental/tool-read-video/src/index.ts`](../packages/experimental/tool-read-video/src/index.ts)
+
+```ts config-catalog
+/** Plugin config; every field has a validated default. */
+export interface Config {
+  /** Frames returned by one call. */
+  maxFramesPerCall?: number
+  /** Frame selection: largest visual changes, or evenly spaced as a baseline. */
+  sampling?: Sampling
+  /** Scene scores below this are encoder noise (0–1). */
+  minSceneScore?: number
+  /** Minimum spacing between selected frames, in seconds. */
+  minFrameGapSeconds?: number
+  /** Frames wider than this are scaled down. */
+  frameMaxWidth?: number
+  /** Longest file accepted, in seconds. */
+  maxDurationSeconds?: number
+  /** Transcript characters included in one timeline before speech is summarized. */
+  maxTranscriptChars?: number
+  /** Deadline for each ffmpeg command. */
+  commandTimeoutMs?: number
+  /** Directory for cached transcripts (shared with read_audio). */
+  cacheDir?: string
+}
+
+/** How frames are chosen inside a window. */
+export type Sampling = 'scene' | 'uniform'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-read-video -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-registry-native -->
 <a id="deepseek-aidsh-tool-registry-native"></a>
 
@@ -6318,6 +6574,29 @@ export type ApprovalPolicy = 'ask' | 'never'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-user-approval -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-vision-bridge -->
+<a id="deepseek-aidsh-vision-bridge"></a>
+
+## `@deepseek-ai/dsh-vision-bridge`
+
+- `inject`: `tools` · `fs` · `llm` · `attachments` · `systemPrompt`
+- `source`: [`packages/multimodal/vision-bridge/src/index.ts`](../packages/multimodal/vision-bridge/src/index.ts)
+
+```ts config-catalog
+/** Plugin config; every field has a validated default. */
+export interface Config {
+  /** Provider of the image-capable model; empty uses the calling agent's provider. */
+  provider?: string
+  /** Image-capable model that answers; empty picks one, so any configured model provider works. */
+  model?: string
+  /** Output token cap of one answer. */
+  maxTokens?: number
+  /** Deadline of one answer. */
+  timeoutMs?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-vision-bridge -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web -->
 <a id="deepseek-aidsh-web"></a>
 
@@ -6657,12 +6936,14 @@ export interface Config {
 | `@deepseek-ai/dsh-client-script-realm` | — | [`packages/client/script-realm/src/index.ts`](../packages/client/script-realm/src/index.ts) |
 | `@deepseek-ai/dsh-client-script-realm-iframe` | — | [`packages/client/script-realm-iframe/src/index.ts`](../packages/client/script-realm-iframe/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-action-cards` | — | [`packages/client/ui-action-cards/src/index.ts`](../packages/client/ui-action-cards/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-agent-bridge` | — | [`packages/experimental/client-ui-agent-bridge/src/index.ts`](../packages/experimental/client-ui-agent-bridge/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-agent-preset` | — | [`packages/client/ui-agent-preset/src/index.ts`](../packages/client/ui-agent-preset/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-agent-team` | — | [`packages/client/ui-agent-team/src/index.ts`](../packages/client/ui-agent-team/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-approval` | — | [`packages/client/ui-approval/src/index.ts`](../packages/client/ui-approval/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-attachment` | — | [`packages/client/ui-attachment/src/index.ts`](../packages/client/ui-attachment/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-brand-official` | — | [`packages/client/ui-brand-official/src/index.ts`](../packages/client/ui-brand-official/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-chat` | — | [`packages/client/ui-chat/src/index.ts`](../packages/client/ui-chat/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-co-canvas` | — | [`packages/experimental/client-ui-co-canvas/src/index.ts`](../packages/experimental/client-ui-co-canvas/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-commands` | — | [`packages/client/ui-commands/src/index.ts`](../packages/client/ui-commands/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-connector-account` | — | [`packages/client/ui-connector-account/src/index.ts`](../packages/client/ui-connector-account/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-connectors` | — | [`packages/experimental/client-ui-connectors/src/index.ts`](../packages/experimental/client-ui-connectors/src/index.ts) |
@@ -6855,6 +7136,7 @@ export interface Config {
 | `@deepseek-ai/dsh-llm-deepseek` | — | [`packages/llm/llm-deepseek/src/index.ts`](../packages/llm/llm-deepseek/src/index.ts) |
 | `@deepseek-ai/dsh-llm-mock-server` | — | [`packages/test-support/llm-mock-server/src/index.ts`](../packages/test-support/llm-mock-server/src/index.ts) |
 | `@deepseek-ai/dsh-loader-smoke` | — | [`packages/test-support/loader-smoke/src/index.ts`](../packages/test-support/loader-smoke/src/index.ts) |
+| `@deepseek-ai/dsh-media-core` | — | [`packages/multimodal/media-core/src/index.ts`](../packages/multimodal/media-core/src/index.ts) |
 | `@deepseek-ai/dsh-native-command` | — | [`packages/util/native-command/src/index.ts`](../packages/util/native-command/src/index.ts) |
 | `@deepseek-ai/dsh-office-frame-forwarding-bundle` | — | [`packages/experimental/office-frame-forwarding-bundle/src/index.ts`](../packages/experimental/office-frame-forwarding-bundle/src/index.ts) |
 | `@deepseek-ai/dsh-official-bundles` | — | [`packages/util/official-bundles/src/index.ts`](../packages/util/official-bundles/src/index.ts) |

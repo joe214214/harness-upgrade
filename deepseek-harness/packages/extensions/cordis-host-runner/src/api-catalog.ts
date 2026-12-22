@@ -120,6 +120,51 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'agentBridge',
+    summary: 'Owner of followed and shared sessions and of memory sharing.',
+    description: 'Owner of followed and shared sessions and of memory sharing.',
+    methods: [
+      {
+        signature: 'readonly homes: AgentHomes',
+        description: 'Data directories of Claude Code, Codex, and Gemini CLI that the bridge reads and writes.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async* follow(signal: AbortSignal): AsyncIterable<BridgeState>',
+        description: 'Follow the bridge\'s state: sessions found, follows, exports, and memory.',
+        parameters: [{ name: 'signal', description: 'Client observation lifetime.' }],
+        returns: 'the current state, then each change.',
+      },
+      {
+        signature: '@Remote refresh(): void',
+        description: 'Rescan the agents\' session directories.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote open(sessionId: string, agent: ExternalAgent, id: string): void',
+        description: 'Open an external session in a Session and follow it. The agent is asked to summarise where it stands.',
+        parameters: [{ name: 'sessionId', description: 'DeepSeek Harness Session.' }, { name: 'agent', description: 'external agent.' }, { name: 'id', description: 'the agent\'s session id.' }],
+        throws: ['RemoteError when the Session is not loaded or the external session is not found.'],
+      },
+      {
+        signature: '@Remote unfollow(sessionId: string, agent: ExternalAgent, id: string): void',
+        description: 'Stop following an external session.',
+        parameters: [{ name: 'sessionId', description: 'DeepSeek Harness Session.' }, { name: 'agent', description: 'external agent.' }, { name: 'id', description: 'the agent\'s session id.' }],
+      },
+      {
+        signature: '@Remote async share(sessionId: string, agent: ExternalAgent, enabled: boolean): Promise<void>',
+        description: 'Share a Session live with one agent, or stop sharing it.',
+        parameters: [{ name: 'sessionId', description: 'DeepSeek Harness Session.' }, { name: 'agent', description: 'external agent.' }, { name: 'enabled', description: 'whether to share.' }],
+        throws: ['RemoteError when enabling for a Session that is not loaded.'],
+      },
+      {
+        signature: '@Remote syncMemory(): void',
+        description: 'Write DeepSeek Harness memory into the other agents now.',
+        parameters: [],
+      },
+    ],
+  },
+  {
     key: 'agentDefaultModel',
     summary: 'Owns the default model selection independently of any Host or transport.',
     description: 'Owns the default model selection independently of any Host or transport. Each operation reads the owning Config references.',
@@ -679,6 +724,131 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Fires after the graph\'s rows or rev change: a flush that recomposed the graph (row added/removed, or a rebuilt rev change), or a republication of synced configuration alone, which leaves the batch artifacts unchanged. Pull model: listeners re-read graph.',
         parameters: [{ name: 'listener', description: 'notified with no payload.' }],
         returns: 'the unsubscriber.',
+      },
+    ],
+  },
+  {
+    key: 'coCanvas',
+    summary: 'Owner of the shared browser and of the user\'s marks and control.',
+    description: 'Owner of the shared browser and of the user\'s marks and control.',
+    methods: [
+      {
+        signature: 'readonly browser: SharedBrowser',
+        description: 'The shared Chromium the agent\'s browser tools attach to.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly desktop: SharedDesktop | undefined',
+        description: 'The primary display, when Config.desktop is on.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly brief: TaskBriefTracker',
+        description: 'What the agent is doing and where.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly timeline: Timeline',
+        description: 'Screens after the agent\'s browser and desktop actions.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async* follow(signal: AbortSignal): AsyncIterable<CanvasState>',
+        description: 'Follow the browser and collaboration state.',
+        parameters: [{ name: 'signal', description: 'Client observation lifetime.' }],
+        returns: 'the current state, then each change.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) frames(signal: AbortSignal): AsyncIterable<CanvasFrame>',
+        description: 'Stream JPEG frames of the active page.',
+        parameters: [{ name: 'signal', description: 'Client observation lifetime.' }],
+        returns: 'frames; slow readers receive only the newest. While the agent is paused the stream holds its last frame, so the user marks a still view.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) desktopFrames(signal: AbortSignal): AsyncIterable<CanvasFrame>',
+        description: 'Stream JPEG frames of the primary display.',
+        parameters: [{ name: 'signal', description: 'Client observation lifetime.' }],
+        returns: 'frames sized in screen points, one per configured interval. While the agent is paused no screenshot is taken, so the last frame stays on screen and desktop marks are cropped from it.',
+        throws: ['RemoteError when the desktop surface is disabled.'],
+      },
+      {
+        signature: '@Remote async ask(question: string, step?: string, marks?: readonly MarkInput[]): Promise<string>',
+        description: 'Ask a light model about the screen without stopping the agent. On the live view the draft marks are the subject, and the agent never receives them as instructions; on a timeline step, the marks drawn on that step\'s frame are. The question and answer are then left for the agent at its next step, without waking it or asking it to reply.',
+        parameters: [{ name: 'question', description: 'the user\'s question.' }, { name: 'step', description: 'timeline step the marks were drawn on; omitted for the live view.' }, { name: 'marks', description: 'marks on that step\'s frame, in its coordinates.' }],
+        returns: 'the answer\'s id; its text arrives through `follow`.',
+      },
+      {
+        signature: '@Remote async askModels(): Promise<ModelChoice[]>',
+        description: 'List the models that can answer side questions: every model of every provider with credentials.',
+        parameters: [],
+        returns: 'models, image-capable ones first.',
+      },
+      {
+        signature: '@Remote async setAskModel(choice: ModelChoice): Promise<void>',
+        description: 'Choose the model that answers side questions and summarizes the task brief.',
+        parameters: [{ name: 'choice', description: 'the model, as listed by `askModels`.' }],
+      },
+      {
+        signature: '@Remote async setPauseOnAsk(on: boolean): Promise<void>',
+        description: 'Pause the agent while a side question is answered, or let it keep working.',
+        parameters: [{ name: 'on', description: 'pause while answering.' }],
+      },
+      {
+        signature: '@Remote editGoal(goal: string): void',
+        description: 'Correct the task brief\'s goal; an empty goal returns to following the user\'s requests.',
+        parameters: [{ name: 'goal', description: 'the goal as the user wants it understood.' }],
+      },
+      {
+        signature: '@Remote async stepFrame(step: string): Promise<CanvasFrame>',
+        description: 'The screen after one timeline step.',
+        parameters: [{ name: 'step', description: 'step id.' }],
+        returns: 'the frame.',
+        throws: ['RemoteError when the step is no longer kept.'],
+      },
+      {
+        signature: '@Remote async rewind(step: string, marks: readonly MarkInput[], note: string): Promise<void>',
+        description: 'Send the agent back to an earlier step: its next browser or desktop action is refused, and it receives the step\'s screen with the user\'s marks, the actions it took since, and the request to return to that state before continuing. The agent resumes if it was paused.',
+        parameters: [{ name: 'step', description: 'step id.' }, { name: 'marks', description: 'marks on that step\'s frame, in its coordinates.' }, { name: 'note', description: 'what went wrong, in the user\'s words.' }],
+        throws: ['RemoteError when the step is gone or no agent has acted yet.'],
+      },
+      {
+        signature: '@Remote async markScreen(delayMs: number, locale?: string, defaultQuestion?: string): Promise<ScreenMarkOutcome>',
+        description: 'Mark the real screen: after a delay, show a frozen screenshot full screen and collect marks on it.',
+        parameters: [{ name: 'delayMs', description: 'time to bring the screen to mark to the front.' }, { name: 'locale', description: 'language of the marker\'s toolbar, the panel\'s own.' }, { name: 'defaultQuestion', description: 'question asked when the user asks without writing a note, in that language.' }],
+        returns: 'what the user chose and how many marks were recorded.',
+        throws: ['RemoteError when the desktop surface is disabled.'],
+      },
+      {
+        signature: '@Remote mark(input: MarkInput): Promise<CanvasMark>',
+        description: 'Record one mark as a draft, grounded to the element or window under its focus point. A draft reaches the agent only once the user sends it; asking about it never does.',
+        parameters: [{ name: 'input', description: 'shape, rectangle in page CSS pixels or screen points, optional note.' }],
+        returns: 'the recorded mark.',
+      },
+      {
+        signature: '@Remote removeMark(id: string): void',
+        description: 'Withdraw a draft or an undelivered mark.',
+        parameters: [{ name: 'id', description: 'mark id.' }],
+      },
+      {
+        signature: '@Remote async send(note?: string): Promise<void>',
+        description: 'Send the draft marks to the agent as instructions. A working agent receives them with its next tool result, and an action it chose before them is refused; an idle agent takes no next step, so the marks start a turn instead.',
+        parameters: [{ name: 'note', description: 'the user\'s instruction, attached to the last draft.' }],
+      },
+      {
+        signature: '@Remote setControl(control: CanvasControl): void',
+        description: 'Give the browser to the agent, pause it, or take it.',
+        parameters: [{ name: 'control', description: 'new holder.' }],
+      },
+      {
+        signature: '@Remote async input(input: CanvasInput): Promise<void>',
+        description: 'Replay the user\'s input on the shared browser.',
+        parameters: [{ name: 'input', description: 'click, scroll, text, or key press.' }],
+        throws: ['RemoteError unless the user holds control.'],
+      },
+      {
+        signature: '@Remote answer(questionId: string): void',
+        description: 'Answer the open question with the marks drawn so far.',
+        parameters: [{ name: 'questionId', description: 'the question being answered.' }],
       },
     ],
   },
@@ -7603,6 +7773,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AgentHandle {\n    agent: Agent;\n    dispose(): Promise<void>;\n}',
   },
   {
+    name: 'AgentHomes',
+    declaration: 'export interface AgentHomes {\n    readonly claude: string;\n    readonly codex: string;\n    readonly gemini: string;\n}',
+  },
+  {
     name: 'AgentOptions',
     declaration: 'export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId | undefined;\n    maxTokens?: number;\n}',
   },
@@ -7927,6 +8101,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type BrandedNumber<B extends string> = number & {\n    readonly [BRAND]: B;\n};',
   },
   {
+    name: 'BridgeState',
+    declaration: 'export interface BridgeState {\n    readonly sessions: readonly ExternalSessionInfo[];\n    readonly follows: readonly FollowState[];\n    readonly exports: readonly ExportState[];\n    readonly memorySources: readonly MemorySource[];\n    readonly memoryExports: readonly MemoryExportState[];\n}',
+  },
+  {
+    name: 'BriefAction',
+    declaration: 'export interface BriefAction {\n    readonly tool: string;\n    readonly action: string;\n    readonly app: string;\n    readonly window: string;\n    readonly url: string;\n}',
+  },
+  {
+    name: 'BriefSummarizer',
+    declaration: 'export type BriefSummarizer = (input: string, signal: AbortSignal) => Promise<{\n    goal?: string;\n    progress?: string;\n} | undefined>;',
+  },
+  {
     name: 'BrowserDetailsReport',
     declaration: 'export interface BrowserDetailsReport {\n    readonly platform?: string;\n    readonly platformVersion?: string;\n    readonly model?: string;\n    readonly browser?: DeviceBrowserInfo;\n    readonly desktopModeIPad?: true;\n}',
   },
@@ -7957,6 +8143,42 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CachedSnapshotOptions',
     declaration: 'export interface CachedSnapshotOptions {\n    readonly acceptLowerFormatVersion?: boolean;\n}',
+  },
+  {
+    name: 'CanvasControl',
+    declaration: 'export type CanvasControl = \'agent\' | \'paused\' | \'human\';',
+  },
+  {
+    name: 'CanvasFrame',
+    declaration: 'export interface CanvasFrame {\n    readonly data: string;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'CanvasInput',
+    declaration: 'export type CanvasInput = {\n    readonly type: \'click\';\n    readonly x: number;\n    readonly y: number;\n} | {\n    readonly type: \'scroll\';\n    readonly x: number;\n    readonly y: number;\n    readonly deltaY: number;\n} | {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'key\';\n    readonly key: string;\n};',
+  },
+  {
+    name: 'CanvasMark',
+    declaration: 'export interface CanvasMark extends MarkInput {\n    readonly surface: CanvasSurface;\n    readonly id: string;\n    readonly url: string;\n    readonly title: string;\n    readonly at: number;\n    readonly target?: MarkTarget;\n    readonly window?: DesktopWindow;\n}',
+  },
+  {
+    name: 'CanvasQuestion',
+    declaration: 'export interface CanvasQuestion {\n    readonly id: string;\n    readonly text: string;\n}',
+  },
+  {
+    name: 'CanvasRect',
+    declaration: 'export interface CanvasRect {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'CanvasState',
+    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly timeline: readonly TimelineStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n}',
+  },
+  {
+    name: 'CanvasSurface',
+    declaration: 'export type CanvasSurface = \'browser\' | \'desktop\';',
+  },
+  {
+    name: 'Capture',
+    declaration: 'export interface Capture {\n    readonly target?: MarkTarget;\n    readonly crop?: Buffer;\n}',
   },
   {
     name: 'ChangeRequestActivity',
@@ -8663,12 +8885,32 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DeliveryRetentionBounds {\n    readonly days: number;\n    readonly records: number;\n}',
   },
   {
+    name: 'DesktopCapture',
+    declaration: 'export interface DesktopCapture {\n    readonly window?: DesktopWindow;\n    readonly crop?: Buffer;\n}',
+  },
+  {
+    name: 'DesktopDriver',
+    declaration: 'export interface DesktopDriver {\n    callTool(name: string, argumentsJson: string): Promise<DesktopToolResult>;\n    shutdown(): Promise<void>;\n}',
+  },
+  {
     name: 'DesktopFileOpenRequest',
     declaration: 'export interface DesktopFileOpenRequest {\n    readonly action?: \'reveal\';\n    readonly application?: string;\n    readonly path: string;\n}',
   },
   {
     name: 'DesktopFileOpenValue',
     declaration: 'export interface DesktopFileOpenValue {\n    readonly opened: true;\n}',
+  },
+  {
+    name: 'DesktopShot',
+    declaration: 'export interface DesktopShot {\n    readonly png: Buffer;\n    readonly pixelWidth: number;\n    readonly pixelHeight: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'DesktopToolResult',
+    declaration: 'export interface DesktopToolResult {\n    readonly text: string;\n    readonly images: readonly {\n        readonly mimeType: string;\n        readonly dataBase64: string;\n    }[];\n    readonly structuredJson?: string | undefined;\n    readonly isError: boolean;\n}',
+  },
+  {
+    name: 'DesktopWindow',
+    declaration: 'export interface DesktopWindow {\n    readonly app: string;\n    readonly title: string;\n    readonly pid?: number;\n    readonly windowId?: string;\n    readonly bounds: CanvasRect;\n}',
   },
   {
     name: 'DeveloperMessage',
@@ -9063,6 +9305,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ExecutionEnvironmentSnapshot {\n    readonly shellImpl?: ShellImplementation;\n    readonly shellVersion?: string;\n    readonly sandboxMode?: SandboxMode;\n    readonly sandboxRunner?: SandboxRunner;\n    readonly sandboxEnforcement?: SandboxEnforcement;\n}',
   },
   {
+    name: 'ExportState',
+    declaration: 'export interface ExportState {\n    readonly sessionId: string;\n    readonly agent: ExternalAgent;\n    readonly status: \'pending\' | \'synced\' | \'deferred\' | \'unavailable\' | \'error\';\n    readonly resume: string | null;\n    readonly path: string | null;\n    readonly written: number;\n    readonly detail: string | null;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'ExternalAgent',
+    declaration: 'export type ExternalAgent = \'claude\' | \'codex\' | \'gemini\';',
+  },
+  {
+    name: 'ExternalSessionInfo',
+    declaration: 'export interface ExternalSessionInfo {\n    readonly agent: ExternalAgent;\n    readonly id: string;\n    readonly path: string;\n    readonly cwd: string | null;\n    readonly title: string;\n    readonly updatedAt: number;\n    readonly exported: boolean;\n}',
+  },
+  {
     name: 'FeedbackCategory',
     declaration: 'export type FeedbackCategory = \'task-result\' | \'instruction-following\' | \'product-interaction\' | \'service-stability\' | \'resource-cost\' | \'security-privacy-permission\' | \'other\';',
   },
@@ -9109,6 +9363,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FinishReasonMap',
     declaration: 'export interface FinishReasonMap {\n    \'stop\': {\n        kind: \'stop\';\n    };\n    \'tool-calls\': {\n        kind: \'tool-calls\';\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    \'aborted\': {\n        kind: \'aborted\';\n        failure: LlmFailure;\n    };\n    \'error\': {\n        kind: \'error\';\n        failure: LlmFailure;\n    };\n}',
+  },
+  {
+    name: 'FollowState',
+    declaration: 'export interface FollowState {\n    readonly sessionId: string;\n    readonly agent: ExternalAgent;\n    readonly id: string;\n    readonly title: string;\n    readonly relayed: number;\n    readonly status: \'following\' | \'waiting\' | \'missing\';\n    readonly error: string | null;\n}',
   },
   {
     name: 'ForgeActionFailure',
@@ -10527,6 +10785,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MarketVersion {\n    readonly version: string;\n    readonly publishTimestamp: number;\n    readonly source: MarketSource;\n    readonly engines: MarketEngines;\n}',
   },
   {
+    name: 'MarkInput',
+    declaration: 'export interface MarkInput {\n    readonly surface?: CanvasSurface;\n    readonly shape: MarkShape;\n    readonly rect: CanvasRect;\n    readonly note?: string;\n}',
+  },
+  {
+    name: 'MarkShape',
+    declaration: 'export type MarkShape = \'box\' | \'arrow\' | \'point\';',
+  },
+  {
+    name: 'MarkTarget',
+    declaration: 'export interface MarkTarget {\n    readonly tag: string;\n    readonly text: string;\n    readonly role?: string;\n    readonly label?: string;\n    readonly selector: string;\n    readonly nth: number;\n    readonly sameCount: number;\n}',
+  },
+  {
     name: 'MatcherValue',
     declaration: 'export type MatcherValue = string | number | boolean | null | RegExp | readonly (string | number | boolean | null)[];',
   },
@@ -10613,6 +10883,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'McpServerRegistration',
     declaration: 'export type McpServerRegistration = Omit<EntryInput, \'enabled\'>;',
+  },
+  {
+    name: 'MemoryExportState',
+    declaration: 'export interface MemoryExportState {\n    readonly agent: ExternalAgent;\n    readonly paths: readonly string[];\n    readonly facts: number;\n    readonly status: \'synced\' | \'disabled\' | \'absent\' | \'error\';\n    readonly detail: string | null;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'MemorySource',
+    declaration: 'export interface MemorySource {\n    readonly agent: ExternalAgent;\n    readonly scope: \'user\' | \'project\';\n    readonly kind: \'instructions\' | \'memory\';\n    readonly path: string;\n    readonly bytes: number;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'Mergeability',
@@ -10737,6 +11015,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ModelCatalogSelection',
     declaration: 'export interface ModelCatalogSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n}',
+  },
+  {
+    name: 'ModelChoice',
+    declaration: 'export interface ModelChoice {\n    readonly provider: string;\n    readonly model: string;\n    readonly name: string;\n    readonly image: boolean;\n}',
   },
   {
     name: 'ModelMessageSource',
@@ -10909,6 +11191,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'OTelEventScalar',
     declaration: 'export type OTelEventScalar = string | number | boolean;',
+  },
+  {
+    name: 'OverlayMessage',
+    declaration: 'export type OverlayMessage = {\n    readonly type: \'hello\';\n} | {\n    readonly type: \'mark\';\n    readonly shape: \'box\' | \'point\';\n    readonly rect: {\n        x: number;\n        y: number;\n        width: number;\n        height: number;\n    };\n    readonly note: string;\n} | {\n    readonly type: \'control\';\n    readonly control: \'agent\' | \'paused\';\n} | {\n    readonly type: \'answer\';\n    readonly questionId: string;\n} | {\n    readonly type: \'ask\';\n    readonly question: string;\n} | {\n    readonly type: \'send\';\n    readonly note: string;\n};',
+  },
+  {
+    name: 'OverlayState',
+    declaration: 'export interface OverlayState {\n    readonly control: \'agent\' | \'paused\' | \'human\';\n    readonly answer: string | null;\n    readonly pending: number;\n    readonly drafts: number;\n    readonly question: {\n        readonly id: string;\n        readonly text: string;\n    } | null;\n    readonly marks: readonly {\n        readonly shape: string;\n        readonly rect: {\n            x: number;\n            y: number;\n            width: number;\n            height: number;\n        };\n    }[];\n    readonly url: string;\n}',
   },
   {
     name: 'OwnerIdentityRequest',
@@ -11859,6 +12149,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScopeKey = object;',
   },
   {
+    name: 'ScreenMarkOutcome',
+    declaration: 'export interface ScreenMarkOutcome {\n    readonly action: \'send\' | \'ask\' | \'cancel\';\n    readonly marks: number;\n}',
+  },
+  {
     name: 'SearchFileMatches',
     declaration: 'export interface SearchFileMatches {\n    path: string;\n    matches: SearchLineMatch[];\n}',
   },
@@ -12727,6 +13021,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ShareCapabilityOffers {\n    readonly capabilities: readonly ShareCapabilityGroup[];\n}',
   },
   {
+    name: 'SharedBrowser',
+    declaration: 'export class SharedBrowser {\n    onToolbar: ((page: Page, message: OverlayMessage) => void) | undefined;\n    constructor(private readonly options: SharedBrowserOptions);\n    get endpoint(): string;\n    async start(): Promise<void>;\n    async close(): Promise<void>;\n    subscribe(listener: () => void): () => void;\n    get page(): Page | undefined;\n    async describe(target?: Page): Promise<{\n        url: string;\n        title: string;\n    }>;\n    async *frames(signal: AbortSignal): AsyncIterable<CanvasFrame>;\n    async capture(page: Page | undefined, shape: MarkShape, rect: CanvasRect, focus: {\n        x: number;\n        y: number;\n    }, margin: number | undefined): Promise<Capture>;\n    pushToolbarState(stateOf: (url: string) => OverlayState): void;\n    pushToolbarStateTo(page: Page, state: OverlayState): void;\n    async input(input: CanvasInput): Promise<void>;\n    viewport(): {\n        width: number;\n        height: number;\n    };\n}',
+  },
+  {
+    name: 'SharedBrowserOptions',
+    declaration: 'export interface SharedBrowserOptions {\n    readonly userDataDir: string;\n    readonly debugPort: number;\n    readonly headless: boolean;\n    readonly executablePath?: string;\n    readonly channel?: string;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n    readonly startUrl: string;\n    readonly frameQuality: number;\n    readonly pageToolbar: boolean;\n}',
+  },
+  {
+    name: 'SharedDesktop',
+    declaration: 'export class SharedDesktop {\n    constructor(private readonly options: SharedDesktopOptions);\n    async screenshot(): Promise<DesktopShot>;\n    async toFrame(shot: DesktopShot): Promise<CanvasFrame>;\n    async windowImage(bounds: CanvasRect | undefined): Promise<Buffer>;\n    async window(pid?: number, windowId?: string): Promise<DesktopWindow | undefined>;\n    async *frames(signal: AbortSignal): AsyncIterable<CanvasFrame>;\n    async capture(shape: MarkShape, rect: CanvasRect, focus: {\n        x: number;\n        y: number;\n    }, margin: number | undefined, shot?: DesktopShot): Promise<DesktopCapture>;\n    async close(): Promise<void>;\n}',
+  },
+  {
+    name: 'SharedDesktopOptions',
+    declaration: 'export interface SharedDesktopOptions {\n    readonly frameIntervalMs: number;\n    readonly frameQuality: number;\n    readonly maxFrameEdge: number;\n    readonly openDriver: () => Promise<DesktopDriver>;\n    readonly ignoredWindows?: RegExp;\n}',
+  },
+  {
     name: 'SharedTextureCapabilities',
     declaration: 'export interface SharedTextureCapabilities {\n    supported: boolean;\n    reason?: string;\n}',
   },
@@ -12793,6 +13103,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ShellSandboxInfo',
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
+  },
+  {
+    name: 'SideAnswer',
+    declaration: 'export interface SideAnswer {\n    readonly id: string;\n    readonly question: string;\n    readonly answer: string;\n    readonly status: \'answering\' | \'done\' | \'failed\';\n    readonly model: string;\n    readonly at: number;\n    readonly step?: number;\n    readonly marks: number;\n}',
   },
   {
     name: 'SidechatArchiveUnusedRequest',
@@ -12997,6 +13311,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StallProfileSummary',
     declaration: 'export interface StallProfileSummary {\n    readonly id: InspectorId<\'StallProfileId\'>;\n    readonly capturedAt: number;\n    readonly durationMs: number;\n}',
+  },
+  {
+    name: 'StepInput',
+    declaration: 'export type StepInput = Omit<TimelineStep, \'id\' | \'index\' | \'irreversible\'>;',
   },
   {
     name: 'StopShareRequest',
@@ -13327,6 +13645,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
   },
   {
+    name: 'TaskBrief',
+    declaration: 'export interface TaskBrief {\n    readonly goal: string;\n    readonly goalEdited: boolean;\n    readonly app: string;\n    readonly window: string;\n    readonly url: string;\n    readonly progress: string;\n    readonly steps: number;\n}',
+  },
+  {
+    name: 'TaskBriefTracker',
+    declaration: 'export class TaskBriefTracker {\n    constructor(private readonly everySteps: number, private readonly summarize: BriefSummarizer | undefined, private readonly changed: () => void);\n    noteRequest(text: string): void;\n    noteAction(action: BriefAction): void;\n    edit(goal: string): void;\n    snapshot(): TaskBrief | null;\n    text(): string;\n    settle(reply: string): void;\n}',
+  },
+  {
     name: 'TeamTaskAction',
     declaration: 'export type TeamTaskAction = \'claim\' | \'release\' | \'edit\' | \'set_dependencies\' | \'complete\' | \'reopen\' | \'reassign\' | \'delete\';',
   },
@@ -13491,8 +13817,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TimedUserQuestionResult = AskUserQuestionAnswer | {\n    pending: true;\n    callId: ToolCallId;\n};',
   },
   {
+    name: 'Timeline',
+    declaration: 'export class Timeline {\n    constructor(private readonly dir: string, private readonly maxSteps: number);\n    async record(input: StepInput, frame: CanvasFrame): Promise<TimelineStep>;\n    list(): TimelineStep[];\n    get(id: string): TimelineStep | undefined;\n    after(id: string): TimelineStep[];\n    async frame(id: string): Promise<CanvasFrame | undefined>;\n    async crops(id: string, marks: readonly MarkInput[], margin: number): Promise<Buffer[]>;\n}',
+  },
+  {
     name: 'TimelineInstallation',
     declaration: 'export interface TimelineInstallation {\n    readonly scope: ScopeKey | undefined;\n}',
+  },
+  {
+    name: 'TimelineStep',
+    declaration: 'export interface TimelineStep {\n    readonly id: string;\n    readonly index: number;\n    readonly at: number;\n    readonly surface: CanvasSurface;\n    readonly tool: string;\n    readonly action: string;\n    readonly app: string;\n    readonly window: string;\n    readonly url: string;\n    readonly irreversible: boolean;\n}',
   },
   {
     name: 'ToastOptions',
