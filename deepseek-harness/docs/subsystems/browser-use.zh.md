@@ -78,6 +78,23 @@ Owner of the shared browser and of the user's marks and control.
 @Remote({ mode: 'stream' }) async* follow(signal: AbortSignal): AsyncIterable<CanvasState>
 
 /**
+ * Take one utterance of the user: a control word takes effect at once, a question goes to the side
+ * model, and anything else goes to the agent as an instruction. A mark made while speaking is
+ * recorded first, so "this one" has something to refer to.
+ * @param input - the recording or its text, and the mark made while speaking.
+ * @param signal - Client cancellation.
+ * @returns what was heard and what was done.
+ * @throws RemoteError when a recording is sent and no speech recognition service is mounted.
+ */
+@Remote async voice(input: VoiceInput, signal: AbortSignal): Promise<VoiceOutcome>
+
+/**
+ * Remove something the agent pointed out.
+ * @param id - the pointer.
+ */
+@Remote dismissPointer(id: string): void
+
+/**
  * Decide a held action: run it, run it and remember the application, or decline it.
  * @param id - the confirmation being answered.
  * @param decision - the user's decision.

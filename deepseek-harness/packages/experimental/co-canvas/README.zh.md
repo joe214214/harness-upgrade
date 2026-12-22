@@ -128,6 +128,14 @@ kind: "package-reference"
 
 `share_plan` 把 agent 的步骤显示在标签页里。划掉某一步或在上面批注，会在 agent 的下一步把改动后的计划发给它；agent 再次分享计划时，被划掉的步骤保持划掉。用户看过的计划不构成任何授权：确认仍然生效。`zoom_screen` 返回页面某一区域的两倍放大图，或桌面该区域的截图分辨率图像；在不支持图片输入的路由上，它把 PNG 保存到 `dataDir` 下并返回路径。每个客户端跟随的状态都带有 `attention`，即等待用户、失败、暂停、进行中里最紧急的一个，标签页标题用一个点显示它。
 
+### 说话、示范与被指给看
+
+`voice` 接收标签页里的一句话：一段录音（经 `ctx.speechToText` 转写）或文本。[`src/voice.ts`](src/voice.ts) 不调用模型就完成分流。整句只有控制词（暂停、继续、我来、交还，中英文皆可）时立即生效。有操作在等待决定时，“好”和“不要”就是决定，其他时候它们只是普通词。问句交给旁路模型。其余内容以 `<user_voice>` 送达 agent。说话时在实时画面上画的标记属于这句话：它像任何标记一样被定位到元素，话语成为它的说明，所以“改成点这个”指向一个确定的元素。桌面画面走同一条路径。没有语音识别服务时，录音以 `co-canvas/no-speech` 失败，文本仍然可用。
+
+用户接管或 agent 暂停期间，页内脚本上报用户自己的可信点击、填写的字段和回车：角色、可见标签和值。密码框只上报“已填写”，从不上报它的值，页面里如此，Host 的解析器里再过滤一次。下一次 `<user_marks>` 投递会列出这些操作，所以接管结束后 agent 知道用户是怎么做的。桌面上的操作不记录。
+
+`show_user` 是反方向：agent 在实时画面上框出一个元素或区域并附一行文字，告诉用户某样东西在哪里，或该在哪里亲自操作。它不改变屏幕上的任何东西；标签页保留最近五条，用户可逐条关闭。
+
 ### 子 agent
 
 标注、提问的回答、回溯和步骤记录都属于用户看到的那段对话：最近一次运行工具或收到用户消息的顶层 agent；如果没有，则是最近加载的顶层对话。子 agent 的浏览器和桌面操作在用户掌控时同样等待，但它的工具结果不携带标注，也不会记录到步骤记录上。
@@ -145,6 +153,7 @@ kind: "package-reference"
 | [`src/brief.ts`](src/brief.ts) | 任务背景及其摘要请求 |
 | [`src/sidecar.ts`](src/sidecar.ts) | 回答提问的模型选择与请求 |
 | [`src/history.ts`](src/history.ts) | 步骤记录步骤、画面、截图，以及不可撤销操作的判断 |
+| [`src/voice.ts`](src/voice.ts) | 话语分流、`<user_voice>` 文本，以及用户亲自操作的清单 |
 | [`src/oversight.ts`](src/oversight.ts) | 应用名、被禁止的应用、计划改动、标签页的一眼状态，以及拒绝文本 |
 | [`src/types.ts`](src/types.ts) | 与网页标签页共享的类型 |
 
@@ -173,7 +182,7 @@ kind: "package-reference"
 ##### 指引原文
 
 ```markdown
-The user watches your browser and desktop live and can mark things on them. Their marks arrive in <user_marks> after a tool result or as a message; they take priority over your plan. While the user holds control, your browser and desktop actions wait until it is handed back; an action chosen before the user's latest input is not run. The user may go back to an earlier step and mark what went wrong (<user_rewind>). Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them. Before a browser or desktop task of several steps, show the user your plan with share_plan; their changes arrive as <user_plan_edit> and are instructions. An action that may not be undoable, and the first action on a desktop application, may wait for the user's decision; when they decline, do not look for another way to do the same thing. To read small text or a dense part of the screen, look closer with zoom_screen.
+The user watches your browser and desktop live and can mark things on them. Their marks arrive in <user_marks> after a tool result or as a message; they take priority over your plan. While the user holds control, your browser and desktop actions wait until it is handed back; an action chosen before the user's latest input is not run. The user may go back to an earlier step and mark what went wrong (<user_rewind>). Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them. Before a browser or desktop task of several steps, show the user your plan with share_plan; their changes arrive as <user_plan_edit> and are instructions. An action that may not be undoable, and the first action on a desktop application, may wait for the user's decision; when they decline, do not look for another way to do the same thing. To read small text or a dense part of the screen, look closer with zoom_screen. To show the user something on the screen instead of describing where it is, point it out with show_user. What the user says aloud arrives as <user_voice>, and what they did on the screen themselves is listed in <user_marks>; learn from it how they want it done.
 ```
 
 #### Token 影响
@@ -188,7 +197,7 @@ The user watches your browser and desktop live and can mark things on them. Thei
 
 #### 模型看到什么
 
-模型看到生成的 [`ask_user_to_mark`、`share_plan` 与 `zoom_screen` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-co-canvas)：一个必填的 `question` 字符串；一个必填的 `steps` 数组和可选的 `current` 数字；一个必填的 `region` 数组和可选的 `surface`。
+模型看到生成的 [`ask_user_to_mark`、`share_plan`、`zoom_screen` 与 `show_user` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-co-canvas)：一个必填的 `question` 字符串；一个必填的 `steps` 数组和可选的 `current` 数字；一个必填的 `region` 数组和可选的 `surface`；一个必填的 `text` 字符串和可选的 `target`、`region`、`surface`。
 
 #### Token 影响
 

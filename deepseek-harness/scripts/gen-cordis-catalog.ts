@@ -1334,6 +1334,8 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ScreenMarkOutcome: 'packages/experimental/co-canvas/README.md',
   ModelChoice: 'packages/experimental/co-canvas/README.md',
   CanvasDecision: 'packages/experimental/co-canvas/README.md',
+  VoiceInput: 'packages/experimental/co-canvas/README.md',
+  VoiceOutcome: 'packages/experimental/co-canvas/README.md',
   BridgeState: 'packages/experimental/agent-bridge/README.md',
   ExternalAgent: 'packages/experimental/agent-bridge/README.md',
   ProductEvent: 'Desktop event fields are owned by packages/client/product-analytics/README.md and src/events.ts',

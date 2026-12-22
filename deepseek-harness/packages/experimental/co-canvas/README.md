@@ -128,6 +128,14 @@ After the control and stale-action checks, the `tools/pre-execute` listener can 
 
 `share_plan` shows the agent's steps in the tab. Striking a step out or writing on it sends the agent the changed plan at its next step, and a step keeps its strike-through when the agent shares the plan again. A plan the user has seen authorizes nothing: confirmations still apply. `zoom_screen` returns one area of the page at twice its size, or of the desktop at screenshot resolution; on a route without image input it saves the PNG under `dataDir` and returns the path. The state every client follows carries `attention`, the most urgent of waiting for the user, failed, paused and working, which the tab's title shows as a dot.
 
+### Speaking, showing and being shown
+
+`voice` takes one utterance from the tab: a recording, transcribed through `ctx.speechToText`, or text. [`src/voice.ts`](src/voice.ts) sorts it without a model call. A control phrase that is the whole utterance (pause, continue, take over, hand back, in English or Chinese) takes effect at once. While an action waits for a decision, "yes" and "no" decide it, and they are ordinary words at any other time. A question goes to the side model. Anything else reaches the agent as `<user_voice>`. A mark drawn on the live view while speaking belongs to the utterance: it is grounded like any mark and the words become its note, so "press this one instead" names an element. The same path serves the desktop view. Without a speech provider, a recording fails with `co-canvas/no-speech` and text still works.
+
+While the user holds control or the agent is paused, the in-page script reports their own trusted clicks, filled fields and Enter presses: role, visible label, and the value. A password field reports that it was filled and never its value, on the page and again in the Host's parser. The next `<user_marks>` delivery lists these actions, so after a takeover the agent knows how the user did it. Actions on the desktop are not recorded.
+
+`show_user` is the opposite direction: the agent boxes an element or region on the live view with one line of text, to show where something is or where the user should act. It changes nothing on the screen; the tab keeps the last five and the user dismisses each.
+
 ### Subagents
 
 Marks, side answers, rewinds and the step history belong to the conversation the user sees: the top-level agent that most recently ran a tool or received a user message, or else the most recently loaded top-level conversation. A subagent's browser and desktop actions still wait while the user holds control, but its tool results carry no marks and are not recorded on the step history.
@@ -145,6 +153,7 @@ Marks, side answers, rewinds and the step history belong to the conversation the
 | [`src/brief.ts`](src/brief.ts) | Task brief and its summary request |
 | [`src/sidecar.ts`](src/sidecar.ts) | Side-question model choice and request |
 | [`src/history.ts`](src/history.ts) | Step history steps, frames, crops, irreversible-action check |
+| [`src/voice.ts`](src/voice.ts) | Sorting an utterance, the `<user_voice>` text, and the list of what the user did themselves |
 | [`src/oversight.ts`](src/oversight.ts) | Application names, blocked applications, plan changes, the tab's one-glance state, and the refusal texts |
 | [`src/types.ts`](src/types.ts) | Types shared with the Web tab |
 
@@ -173,7 +182,7 @@ One paragraph in the system prompt, present only while `ask_user_to_mark` is vis
 ##### Verbatim guidance
 
 ```markdown
-The user watches your browser and desktop live and can mark things on them. Their marks arrive in <user_marks> after a tool result or as a message; they take priority over your plan. While the user holds control, your browser and desktop actions wait until it is handed back; an action chosen before the user's latest input is not run. The user may go back to an earlier step and mark what went wrong (<user_rewind>). Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them. Before a browser or desktop task of several steps, show the user your plan with share_plan; their changes arrive as <user_plan_edit> and are instructions. An action that may not be undoable, and the first action on a desktop application, may wait for the user's decision; when they decline, do not look for another way to do the same thing. To read small text or a dense part of the screen, look closer with zoom_screen.
+The user watches your browser and desktop live and can mark things on them. Their marks arrive in <user_marks> after a tool result or as a message; they take priority over your plan. While the user holds control, your browser and desktop actions wait until it is handed back; an action chosen before the user's latest input is not run. The user may go back to an earlier step and mark what went wrong (<user_rewind>). Questions the user asks a separate assistant about the screen arrive as <user_side_question> for your information; do not answer them. Before a browser or desktop task of several steps, show the user your plan with share_plan; their changes arrive as <user_plan_edit> and are instructions. An action that may not be undoable, and the first action on a desktop application, may wait for the user's decision; when they decline, do not look for another way to do the same thing. To read small text or a dense part of the screen, look closer with zoom_screen. To show the user something on the screen instead of describing where it is, point it out with show_user. What the user says aloud arrives as <user_voice>, and what they did on the screen themselves is listed in <user_marks>; learn from it how they want it done.
 ```
 
 #### Token effect
@@ -188,7 +197,7 @@ Prefix-stable while the tool's visibility is unchanged; it sits in the cached sy
 
 #### What the model sees
 
-The model sees the generated [`ask_user_to_mark`, `share_plan` and `zoom_screen` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-co-canvas): one required `question` string; a required `steps` array with an optional `current` number; a required `region` array with an optional `surface`.
+The model sees the generated [`ask_user_to_mark`, `share_plan`, `zoom_screen` and `show_user` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-co-canvas): one required `question` string; a required `steps` array with an optional `current` number; a required `region` array with an optional `surface`; a required `text` string with an optional `target`, `region` and `surface`.
 
 #### Token effect
 

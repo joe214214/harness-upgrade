@@ -50,6 +50,8 @@ function registerUi(ctx: Context): void {
     editGoal: goal => unwrap(remote.editGoal(goal)),
     stepFrame: step => unwrap(remote.stepFrame(step)),
     rewind: (step, marks, note) => unwrap(remote.rewind(step, marks, note)),
+    voice: input => unwrap(remote.voice(input)),
+    dismissPointer: id => unwrap(remote.dismissPointer(id)),
     decide: (id, decision) => unwrap(remote.decide(id, decision)),
     revokeApp: app => unwrap(remote.revokeApp(app)),
     editPlan: (index, removed, note) => unwrap(remote.editPlan(index, removed, note)),

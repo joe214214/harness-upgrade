@@ -10,7 +10,8 @@ import type { CanvasInjected } from './face.ts'
 import { Answers } from './Answers.tsx'
 import { BriefCard } from './Brief.tsx'
 import { StepStrip } from './StepStrip.tsx'
-import { AppsRow, ConfirmBanner, PlanCard } from './Oversight.tsx'
+import { AppsRow, ConfirmBanner, PlanCard, PointerList } from './Oversight.tsx'
+import { VoiceRecorder } from './recorder.ts'
 import type {} from './locales.ts'
 import css from './CanvasBody.module.css'
 
@@ -55,7 +56,7 @@ const shapeOf = (shape: MarkShape, start: Point, end: Point): MarkShape => (Math
  */
 export function CanvasBody({
   t, useCanvas, useFrame, useDesktopFrame, mark, removeMark, setControl, input, answer, markScreen,
-  send, ask, askModels, setAskModel, setPauseOnAsk, editGoal, stepFrame, rewind, decide, revokeApp, editPlan,
+  send, ask, askModels, setAskModel, setPauseOnAsk, editGoal, stepFrame, rewind, decide, revokeApp, editPlan, voice, dismissPointer,
 }: PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'coCanvas'> & InjectFace<CanvasInjected>): ReactNode {
   const state = useCanvas(s => s)
   const [view, setView] = useState<CanvasSurface>('desktop')
@@ -74,10 +75,55 @@ export function CanvasBody({
   const pending = state?.pending ?? []
   const question = state?.question ?? null
   const confirmation = state?.confirmation ?? null
+  const pointers = state?.pointers ?? []
+  // Speaking: 'listening' holds the microphone; a mark made meanwhile belongs to the utterance.
+  const [talk, setTalk] = useState<'idle' | 'listening' | 'working'>('idle')
+  const [spoken, setSpoken] = useState<MarkInput | null>(null)
+  const [heard, setHeard] = useState<string | null>(null)
+  const recorder = useRef<VoiceRecorder | null>(null)
+  const spokenRef = useRef<MarkInput | null>(null)
+  const startTalking = (): void => {
+    if (recorder.current !== null) return
+    const next = new VoiceRecorder()
+    recorder.current = next
+    spokenRef.current = null
+    setSpoken(null); setHeard(null); setNotice(null); setTalk('listening')
+    next.start().catch((error: unknown) => {
+      recorder.current = null
+      setTalk('idle')
+      setNotice(error instanceof Error ? error.message : String(error))
+    })
+  }
+  const stopTalking = (): void => {
+    const active = recorder.current
+    if (active === null) return
+    recorder.current = null
+    setTalk('working')
+    void (async () => {
+      try {
+        const audioBase64 = await active.stop()
+        const pointed = spokenRef.current
+        if (audioBase64 === undefined && pointed === null) { setHeard(t('voice.nothing')); return }
+        const outcome = await voice({ ...audioBase64 === undefined ? {} : { audioBase64 }, ...pointed === null ? {} : { mark: pointed } })
+        setHeard(outcome.did === 'nothing' ? t('voice.nothing') : `${t('voice.heard', { text: outcome.heard })} · ${t(`voice.did.${outcome.did}`)}`)
+      } catch (error: unknown) {
+        setNotice(error instanceof Error ? error.message : String(error))
+      } finally {
+        spokenRef.current = null
+        setSpoken(null)
+        setTalk('idle')
+      }
+    })()
+  }
   // The held action's target is drawn on the live view like a mark, so the user sees where it will land.
   const target: CanvasMark[] = confirmation?.rect === undefined ? [] : [{
     id: confirmation.id, surface: confirmation.surface, shape: 'box', rect: confirmation.rect, url: '', title: '', at: 0,
   }]
+  // What the agent points out, and what the user points at while speaking, are drawn the same way.
+  const shown: CanvasMark[] = [
+    ...pointers.flatMap((pointer): CanvasMark[] => (pointer.rect === undefined ? [] : [{ id: pointer.id, surface: pointer.surface, shape: 'box', rect: pointer.rect, url: '', title: '', at: 0 }])),
+    ...spoken === null ? [] : [{ ...spoken, id: 'spoken', surface: spoken.surface ?? (desktop ? 'desktop' as const : 'browser' as const), url: '', title: '', at: 0 }],
+  ]
   const steps = state?.steps ?? []
   const latestSurface = steps.at(-1)?.surface
   const shownStep = step === null ? undefined : steps.find(s => s.id === step)
@@ -136,7 +182,11 @@ export function CanvasBody({
     : ` · ${t('steps.step', { n: String(shownStep.index) })}`
   const canRewind = text.trim() !== '' || stepMarks.length > 0
 
-  return <div className={css.body}>
+  // Holding the space bar anywhere in the panel talks, which leaves the mouse free to point at the view.
+  const typing = (target: EventTarget): boolean => target instanceof HTMLElement && target.closest('input, textarea, button, select, [contenteditable]') !== null
+  return <div className={css.body}
+    onKeyDown={(event) => { if (event.key === ' ' && !event.repeat && !typing(event.target)) { event.preventDefault(); startTalking() } }}
+    onKeyUp={(event) => { if (event.key === ' ' && recorder.current !== null && !typing(event.target)) { event.preventDefault(); stopTalking() } }}>
     {state?.desktop === true && <div className={css.group} role="radiogroup" aria-label={t('surface.label')}>
       {SURFACES.map(s => <Button key={s} size="sm" variant={s === view ? 'outline' : 'ghost'} role="radio" aria-checked={s === view}
         onClick={() => { setView(s); selectStep(null) }}>{t(`surface.${s}`)}</Button>)}
@@ -168,8 +218,8 @@ export function CanvasBody({
     </div>}
     {step === null
       ? <LiveSurface key={desktop ? 'desktop' : 'browser'} t={t} useFrame={desktop ? useDesktopFrame : useFrame} surface={desktop ? 'desktop' : 'browser'}
-        pending={[...target, ...pending, ...drafts]} shape={shape} replay={human && !desktop} failure={desktop ? null : state?.failure ?? null}
-        mark={(value) => { report(mark(value)) }} input={(value) => { report(input(value)) }} />
+        pending={[...target, ...shown, ...pending, ...drafts]} shape={shape} replay={human && !desktop} failure={desktop ? null : state?.failure ?? null}
+        mark={(value) => { if (recorder.current === null) report(mark(value)); else { spokenRef.current = value; setSpoken(value) } }} input={(value) => { report(input(value)) }} />
       : <Surface t={t} frame={past?.step === step ? past.frame : null} surface={shownStep?.surface ?? 'desktop'} glyphs={stepMarks} shape={shape}
         replay={false} failure={null} mark={(value) => { setStepMarks(marks => [...marks, value]) }} input={() => {}} />}
     <StepStrip steps={steps} selected={step} select={(id) => { selectStep(id) }} t={t} />
@@ -190,14 +240,20 @@ export function CanvasBody({
           // Enter that confirms an input-method composition (Chinese, Japanese) is not a submit.
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) sendQuestion()
         }} />
+      <Button size="sm" variant={talk === 'listening' ? 'primary' : 'outline'} disabled={talk === 'working'} aria-pressed={talk === 'listening'} title={t('voice.hint')}
+        onClick={() => { if (talk === 'listening') stopTalking(); else startTalking() }}>{t(talk === 'listening' ? 'voice.stop' : 'voice.talk')}</Button>
       <Button size="sm" variant="primary" onClick={sendQuestion}>{t('ask.button')}</Button>
       {step === null
         ? <Button size="sm" variant="outline" disabled={drafts.length === 0} onClick={sendMarks}>{t('ask.send')}</Button>
         : <Button size="sm" variant="outline" disabled={!canRewind} onClick={sendRewind}>{t('rewind')}</Button>}
     </div>
+    {/* Under the Talk button, where the user is looking when they speak. */}
+    {talk !== 'idle' && <div className={css.heard} role="status" data-live>{t(talk === 'listening' ? 'voice.listening' : 'voice.working')}</div>}
+    {talk === 'idle' && heard !== null && <div className={css.heard} role="status">{heard}</div>}
     {step === null && pending.length > 0 && <div className={css.status}>
       {t('pending')} {pending.map(m => describe(m, t)).join('; ')}
     </div>}
+    <PointerList pointers={pointers} dismiss={(id) => { report(dismissPointer(id)) }} t={t} />
     <PlanCard plan={state?.plan ?? null} editPlan={(index, removed, note) => { report(editPlan(index, removed, note)) }} t={t} />
     <AppsRow apps={state?.apps ?? []} revokeApp={(app) => { report(revokeApp(app)) }} t={t} />
     <Answers answers={state?.answers ?? []} askModel={state?.askModel ?? null} pauseOnAsk={state?.pauseOnAsk ?? false}

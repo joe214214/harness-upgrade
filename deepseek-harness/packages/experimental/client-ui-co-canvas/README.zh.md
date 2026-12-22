@@ -35,7 +35,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-浏览器入口挂载生成的 `coCanvas` Remote，并注册标签页类型、主体和标题。状态流和画面流在有标签页订阅时打开，最后一个标签页卸载后关闭，因此关闭的标签页不消耗画面。指针位置在发送前从显示的画面换算为页面 CSS 像素，桌面上换算为屏幕点；每个画面只在显示时传输帧。画在步骤记录某一步上的标注留在标签页中，直到随提问或回溯一起发出；选中一步时只获取一次它的画面。模型列表在第一次打开模型菜单时加载。源码：[`src/client/index.ts`](src/client/index.ts)、[`src/client/CanvasBody.tsx`](src/client/CanvasBody.tsx)、[`src/client/Brief.tsx`](src/client/Brief.tsx)、[`src/client/StepStrip.tsx`](src/client/StepStrip.tsx)、[`src/client/Answers.tsx`](src/client/Answers.tsx)。
+浏览器入口挂载生成的 `coCanvas` Remote，并注册标签页类型、主体和标题。状态流和画面流在有标签页订阅时打开，最后一个标签页卸载后关闭，因此关闭的标签页不消耗画面。指针位置在发送前从显示的画面换算为页面 CSS 像素，桌面上换算为屏幕点；每个画面只在显示时传输帧。画在步骤记录某一步上的标注留在标签页中，直到随提问或回溯一起发出；选中一步时只获取一次它的画面。模型列表在第一次打开模型菜单时加载。“说话”把麦克风里的一句话录成 16 kHz 单声道 WAV，连同期间画的标记一起发出；在标签页里按住空格键效果相同，鼠标可以同时指。回车和 Esc 用来决定等待中的操作。源码：[`src/client/index.ts`](src/client/index.ts)、[`src/client/CanvasBody.tsx`](src/client/CanvasBody.tsx)、[`src/client/Brief.tsx`](src/client/Brief.tsx)、[`src/client/StepStrip.tsx`](src/client/StepStrip.tsx)、[`src/client/Answers.tsx`](src/client/Answers.tsx)。
 
 </details>
 

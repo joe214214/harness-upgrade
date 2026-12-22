@@ -28,9 +28,10 @@ import { chromium } from 'playwright-core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import sharp from 'sharp'
 import CoCanvas, {
-  APP_BLOCKED, APP_UNASKED, DECLINED, REWOUND, SIDE_SYSTEM, SharedBrowser, actionApp, attentionOf, describeTarget, marksMessage, mergePlan, newPlan,
+  APP_BLOCKED, APP_UNASKED, DECLINED, REWOUND, SIDE_SYSTEM, SharedBrowser, actionApp, attentionOf, demonstrationLines, describeTarget, marksMessage,
+  mergePlan, newPlan, voiceIntent,
 } from '../src/index.ts'
-import type { CanvasFrame, CanvasMark, CanvasState } from '../src/types.ts'
+import type { CanvasFrame, CanvasMark, CanvasState, MarkInput } from '../src/types.ts'
 import type { Page } from 'playwright-core'
 
 /** Playwright's own Chromium, or any build under PLAYWRIGHT_BROWSERS_PATH. */
@@ -94,6 +95,39 @@ describe('oversight', () => {
     expect(attentionOf({ failed: false, waiting: false, held: true, busy: true })).toBe('paused')
     expect(attentionOf({ failed: false, waiting: false, held: false, busy: true })).toBe('working')
     expect(attentionOf({ failed: false, waiting: false, held: false, busy: false })).toBe('idle')
+  })
+})
+
+describe('voice', () => {
+  it('sorts an utterance into a control word, an answer to a held action, a question, or an instruction', () => {
+    expect(voiceIntent('Pause.', false)).toBe('pause')
+    expect(voiceIntent('等一下', false)).toBe('pause')
+    expect(voiceIntent('Go on, please', false)).toBe('resume')
+    expect(voiceIntent('我来', false)).toBe('take')
+    expect(voiceIntent('your turn', false)).toBe('handBack')
+    // "yes" and "no" answer a held action and are ordinary words otherwise.
+    expect(voiceIntent('Yes.', true)).toBe('allow')
+    expect(voiceIntent('不要', true)).toBe('decline')
+    expect(voiceIntent('yes', false)).toBe('tell')
+    expect(voiceIntent('Which of these is the cheapest?', false)).toBe('ask')
+    expect(voiceIntent('这个是什么', false)).toBe('ask')
+    expect(voiceIntent('Use the second address instead', false)).toBe('tell')
+    expect(voiceIntent('pause the video on that page', false)).toBe('tell')
+  })
+
+  it('lists what the user did themselves and withholds a password', () => {
+    expect(demonstrationLines([], 10)).toEqual([])
+    const lines = demonstrationLines([
+      { action: 'click', what: 'link "Reports"', value: '', secret: false },
+      { action: 'fill', what: 'text box "Search"', value: 'Q3', secret: false },
+      { action: 'fill', what: 'text box "Password"', value: '', secret: true },
+      { action: 'key', what: 'text box "Search"', value: 'Enter', secret: false },
+    ], 3)
+    expect(lines[0]).toContain('the user did this themselves')
+    expect(lines.slice(1)).toEqual([
+      '(1 earlier actions omitted)', '1. filled in text box "Search" with "Q3"',
+      '2. filled in text box "Password" (a password; its value is withheld)', '3. pressed Enter in text box "Search"',
+    ])
   })
 })
 
@@ -711,6 +745,86 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     const meta = await sharp(file!).metadata()
     expect([meta.width, meta.height]).toEqual([400, 200])
     expect((await call('zoom_screen', { region: [10, 10, 11, 11] }, agent)).isError).toBe(true)
+  }, 60_000)
+  it('acts on a spoken control word at once, sends a spoken instruction with the mark made while speaking, and answers a held action', async () => {
+    const { ctx, canvas, clicks, call } = await setup()
+    const heard: string[] = []
+    ctx.provide('speechToText', {
+      resolve: (request: { audio: Uint8Array }) => request,
+      transcribe: (spec: { audio: Uint8Array }) => { heard.push(Buffer.from(spec.audio).toString()); return Promise.resolve({ text: Buffer.from(spec.audio).toString(), audioSeconds: 1, inferenceSeconds: 0 }) },
+    })
+    const say = (text: string, mark?: MarkInput) => canvas.voice({ audioBase64: Buffer.from(text).toString('base64'), ...mark === undefined ? {} : { mark } }, new AbortController().signal)
+    const { agent, steered } = steeredAgent(ctx)
+    await call('read', {}, agent)
+    expect(await say('Wait.')).toEqual({ heard: 'Wait.', did: 'pause' })
+    expect((await settled(canvas, s => s.control === 'paused')).attention).toBe('paused')
+    expect(await say('continue')).toMatchObject({ did: 'resume' })
+    expect(await say('')).toEqual({ heard: '', did: 'nothing' })
+    // Said while pointing: the mark is grounded and the words become its note.
+    const box = (await canvas.browser.page!.locator('button').nth(2).boundingBox())!
+    expect(await say('press this one instead', { shape: 'point', rect: { x: box.x + 5, y: box.y + 5, width: 0, height: 0 } })).toMatchObject({ did: 'tell' })
+    const refused = await call('browser_click', {}, agent)
+    expect(reason(refused)).toContain('button "Submit" (2nd of 2 button elements with this text)')
+    expect(reason(refused)).toContain('note: "press this one instead"')
+    // Said without pointing: the agent gets the words as an instruction.
+    expect(await say('use the cheaper plan')).toMatchObject({ did: 'tell' })
+    expect(steered.at(-1)!.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('The user said, while watching your screen: "use the cheaper plan"')
+    // "No" answers the action that waits.
+    const state = watch(canvas)
+    await until(() => state())
+    const running = call('browser_click', { element: 'Submit order', target: '#a' }, agent)
+    await until(() => state()?.confirmation)
+    expect(await say('no')).toMatchObject({ did: 'decline' })
+    expect(reason(await running)).toBe(`Error: ${DECLINED}`)
+    expect(clicks).toHaveLength(0)
+    expect(heard).toHaveLength(6)
+  }, 60_000)
+
+  it('tells the agent what the user did on the page while they held it, without a password\'s value', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const page = canvas.browser.page!
+    await page.setContent(`<a href="#reports" id="r">Reports</a> <label>Search <input id="q"></label> <label>Password <input id="p" type="password"></label> <button id="go">Export</button>`)
+    await call('read', {}, agent)
+    // setContent replaces the document; the toolbar and its listeners are rebuilt within a second.
+    await page.waitForTimeout(1500)
+    // The agent holds control: its own clicks are not the user's doing.
+    await page.click('#go')
+    canvas.setControl('human')
+    await settled(canvas, s => s.control === 'human')
+    await page.waitForTimeout(300)
+    await page.click('#r')
+    await page.fill('#q', 'Q3')
+    await page.press('#q', 'Enter')
+    await page.fill('#p', 'hunter2')
+    await page.click('#go')
+    canvas.setControl('agent')
+    const delivered = text(await vi.waitFor(async () => {
+      const result = await call('read', {}, agent)
+      if (text(result) === '') throw new Error('not yet')
+      return result
+    }, { timeout: 10_000 }))
+    expect(delivered).toContain('The user operated the browser or desktop themselves')
+    expect(delivered).toContain('1. clicked link "Reports"')
+    expect(delivered).toContain('filled in text box "Search" with "Q3"')
+    expect(delivered).toContain('pressed Enter in text box "Search"')
+    expect(delivered).toContain('filled in text box "Password" (a password; its value is withheld)')
+    expect(delivered).toContain('clicked button "Export"')
+    expect(delivered).not.toContain('hunter2')
+    expect(delivered.match(/clicked button "Export"/gu)).toHaveLength(1)
+  }, 60_000)
+
+  it('points a place out to the user with a box, and says so when the place cannot be located', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const shown = await call('show_user', { text: 'This is the one that was charged twice', target: '#a' }, agent)
+    expect(reason(shown)).toBe('The user sees a box there with your note beside the live view.')
+    const box = (await canvas.browser.page!.locator('#a').boundingBox())!
+    const state = await settled(canvas, s => s.pointers.length === 1)
+    expect(state.pointers[0]).toMatchObject({ surface: 'browser', text: 'This is the one that was charged twice', rect: { x: box.x, y: box.y } })
+    expect(reason(await call('show_user', { text: 'somewhere', target: 'e12' }, agent))).toContain('could not be located')
+    canvas.dismissPointer(state.pointers[0]!.id)
+    expect((await settled(canvas, s => s.pointers.length === 1)).pointers[0]!.rect).toBeUndefined()
   }, 60_000)
 })
 

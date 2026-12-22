@@ -24,6 +24,8 @@ export type OverlayMessage =
   | { readonly type: 'answer'; readonly questionId: string }
   | { readonly type: 'ask'; readonly question: string }
   | { readonly type: 'send'; readonly note: string }
+  /** Something the user did on the page themselves while the agent did not hold control. */
+  | { readonly type: 'did'; readonly action: 'click' | 'fill' | 'key'; readonly what: string; readonly value: string; readonly secret: boolean }
 
 /** State the Host pushes to the toolbar after every change. */
 export interface OverlayState {
@@ -131,8 +133,43 @@ export const OVERLAY_SOURCE = String.raw`(() => {
     window.addEventListener('keydown', trusted((event) => { if (drawing && event.key === 'Escape') { drawing = false; start = null; draft.hidden = true; render() } }), true)
     document.querySelectorAll('${OVERLAY_TAG}').forEach((stale) => { stale.remove() })
     ;(document.body || document.documentElement).appendChild(host)
+    watch()
     render()
     send({ type: 'hello' })
+  }
+  // What the user does on the page while the agent does not hold control is reported, so the agent
+  // learns how they did it. Only user-generated events count, and a password's value never leaves the page.
+  const describe = (el) => {
+    const role = el.getAttribute('role') || ({ A: 'link', BUTTON: 'button', SELECT: 'list', TEXTAREA: 'text box' })[el.tagName] || (el.tagName === 'INPUT' ? (el.type === 'checkbox' ? 'checkbox' : el.type === 'radio' ? 'radio button' : el.type === 'submit' || el.type === 'button' ? 'button' : 'text box') : el.tagName.toLowerCase())
+    const label = el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].textContent) || el.getAttribute('placeholder') || el.getAttribute('name') || (el.tagName === 'INPUT' ? el.value && (el.type === 'submit' || el.type === 'button') ? el.value : '' : el.textContent) || ''
+    const text = String(label).replace(/\s+/g, ' ').trim().slice(0, 80)
+    return text ? role + ' "' + text + '"' : role
+  }
+  const mine = (event) => event.isTrusted && state.control !== 'agent' && event.target instanceof Element && event.target !== host
+  // document.open() erases window listeners as well, so they are attached again with every rebuilt toolbar;
+  // the previous set, if it survived, is withdrawn first.
+  let watching = null
+  const watch = () => {
+  if (watching) watching.abort()
+  watching = new AbortController()
+  const options = { capture: true, signal: watching.signal }
+  window.addEventListener('click', (event) => {
+    if (!mine(event) || drawing) return
+    const el = event.target.closest('a,button,input,select,textarea,label,summary,[role],[onclick]') || event.target
+    if (el.matches('input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]),textarea,select')) return
+    send({ type: 'did', action: 'click', what: describe(el), value: '', secret: false })
+  }, options)
+  window.addEventListener('change', (event) => {
+    if (!mine(event) || !event.target.matches('input,textarea,select')) return
+    const el = event.target
+    if (el.type === 'checkbox' || el.type === 'radio') return
+    const secret = el.type === 'password'
+    send({ type: 'did', action: 'fill', what: describe(el), value: secret ? '' : String(el.value).slice(0, 200), secret })
+  }, options)
+  window.addEventListener('keydown', (event) => {
+    if (!mine(event) || event.key !== 'Enter' || !event.target.matches('input,textarea')) return
+    send({ type: 'did', action: 'key', what: describe(event.target), value: 'Enter', secret: false })
+  }, options)
   }
   window.__dshCoCanvasState = (next) => { state = next; render() }
   setInterval(() => { if (host && !host.isConnected && document.documentElement) build() }, 1000)

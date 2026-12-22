@@ -62,12 +62,14 @@ export function describeMark(mark: CanvasMark): string {
  * @param marks - undelivered marks, oldest first.
  * @param handback - control the user held since the agent's last step, if any.
  * @param maxMarks - most marks listed; older ones are summarized by count.
+ * @param demonstration - lines telling what the user did on the screen themselves, if anything.
  * @returns the message body.
  */
-export function marksMessage(marks: readonly CanvasMark[], handback: CanvasControl | undefined, maxMarks: number): string {
+export function marksMessage(marks: readonly CanvasMark[], handback: CanvasControl | undefined, maxMarks: number, demonstration: readonly string[] = []): string {
   const lines: string[] = ['<user_marks>']
   if (handback === 'human') lines.push('The user operated the browser or desktop themselves and handed control back; the screen may have changed since your last step.')
   if (handback === 'paused') lines.push('The user paused you and resumed; the screen may have changed since your last step.')
+  lines.push(...demonstration)
   const shown = marks.slice(-maxMarks)
   if (marks.length > shown.length) lines.push(`(${marks.length - shown.length} older marks omitted)`)
   if (shown.length > 0) {
