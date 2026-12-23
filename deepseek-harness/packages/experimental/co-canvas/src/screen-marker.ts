@@ -18,11 +18,23 @@ export interface ScreenMarkerOptions {
   readonly headless: boolean
   /** Language of the marker's toolbar, such as `zh-CN`; omitted uses the browser's. */
   readonly locale?: string | undefined
+  /** What is drawn over the frozen screen besides the user's own marks. */
+  readonly overlay?: ScreenOverlay | undefined
+}
+
+/** What the frozen screen shows from the agent: the action that waits, and the places it pointed out. */
+export interface ScreenOverlay {
+  /** The action waiting for the user's decision; Allow and Decline appear with it. */
+  readonly pending?: { readonly text: string; readonly rect?: { x: number; y: number; width: number; height: number } | undefined } | undefined
+  /** Places the agent pointed out, in screen points, each with its note. */
+  readonly pointers: readonly { readonly text: string; readonly rect: { x: number; y: number; width: number; height: number } }[]
+  /** The user's voice is being recorded while they mark. */
+  readonly listening: boolean
 }
 
 /** What the user did on the frozen screen. Mark rectangles are in screen points. */
 export interface ScreenMarkResult {
-  readonly action: 'send' | 'ask' | 'cancel'
+  readonly action: 'send' | 'ask' | 'cancel' | 'allow' | 'deny'
   readonly marks: readonly MarkInput[]
 }
 
@@ -35,25 +47,28 @@ export const SCREEN_MARKER_BINDING = '__dshScreenMark'
 // Plain browser JavaScript and markup: they run in the marker window, not in Node.
 /** Page shown in the marker window; `@W@` and `@H@` are the screen size in points. */
 export const SCREEN_MARKER_PAGE = String.raw`<!doctype html><html><head><meta charset="utf-8"><title>co-canvas</title><style>
-*{box-sizing:border-box;font:14px/1.4 system-ui,sans-serif}html,body{margin:0;height:100%;overflow:hidden;background:#000;cursor:crosshair;user-select:none}
+*{box-sizing:border-box;font:14px/1.4 system-ui,sans-serif}[hidden]{display:none!important}html,body{margin:0;height:100%;overflow:hidden;background:#000;cursor:crosshair;user-select:none}
 img{position:fixed;inset:0;width:100vw;height:100vh;object-fit:fill;pointer-events:none}
 .box{position:fixed;border:3px solid #e5383b;border-radius:4px;pointer-events:none}.box.point{width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%}
-.box span{position:absolute;left:-3px;top:-24px;background:#e5383b;color:#fff;padding:0 6px;border-radius:4px;font-weight:600}
+.box span{position:absolute;left:-3px;top:-24px;background:#e5383b;color:#fff;padding:0 6px;border-radius:4px;font-weight:600;white-space:nowrap}
+.box.shown{border-color:#4d6bfe}.box.shown span{background:#4d6bfe;max-width:60vw;overflow:hidden;text-overflow:ellipsis}.box.held{border-style:dashed}
+.pending{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:6px;border-bottom:1px solid #e3e3e3}.pending b{font-weight:600}.pending code{font:12px ui-monospace,monospace;color:#444;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live{color:#e5383b;font-weight:600}
 .bar{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;max-width:calc(100vw - 32px);
 background:#fff;color:#1f1f1f;border:1px solid #d0d0d0;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);cursor:default}
 button{padding:5px 10px;border:1px solid #c8c8c8;border-radius:6px;background:#f6f6f6;color:#1f1f1f;cursor:pointer;white-space:nowrap}
 button[aria-pressed=true]{background:#e8ecff;border-color:#4d6bfe}button.primary{background:#1f1f1f;color:#fff;border-color:#1f1f1f}
 input{width:260px;max-width:40vw;padding:5px 8px;border:1px solid #c8c8c8;border-radius:6px}.hint{color:#666;font-size:12px}
-</style></head><body><img src="/shot.png" alt=""><div class="marks"></div><div class="draft box" hidden></div>
-<div class="bar"><button data-shape="box"></button><button data-shape="arrow"></button><button data-shape="point"></button>
+</style></head><body><img src="/shot.png" alt=""><div class="shown-list"></div><div class="marks"></div><div class="draft box" hidden></div>
+<div class="bar"><div class="pending" hidden><b></b><code></code><button class="primary allow"></button><button class="deny"></button></div><span class="live" hidden></span><button data-shape="box"></button><button data-shape="arrow"></button><button data-shape="point"></button>
 <input class="note"><button class="primary send"></button><button class="ask"></button><button class="cancel"></button><span class="hint"></span></div>
 <script>
 (() => {
-  const W = @W@, H = @H@
+  const W = @W@, H = @H@, DATA = @DATA@
   const zh = (navigator.language || '').toLowerCase().startsWith('zh')
   const T = zh
-    ? { box: '框选', arrow: '箭头', point: '点选', note: '下一个标注的附言（可选）', send: '发送并继续', ask: '问一下', cancel: '取消', hint: '在画面上拖动标注 · Esc 取消' }
-    : { box: 'Box', arrow: 'Arrow', point: 'Point', note: 'Note for the next mark (optional)', send: 'Send and continue', ask: 'Ask', cancel: 'Cancel', hint: 'Drag on the screen to mark · Esc cancels' }
+    ? { box: '框选', arrow: '箭头', point: '点选', note: '下一个标注的附言（可选）', send: '发送并继续', ask: '问一下', cancel: '取消', hint: '在画面上拖动标注 · 回车发送 · Esc 取消', pending: 'agent 想执行可能无法撤销的操作：', allow: '允许', deny: '拒绝', live: '● 正在听，边说边标', held: '将在这里操作' }
+    : { box: 'Box', arrow: 'Arrow', point: 'Point', note: 'Note for the next mark (optional)', send: 'Send and continue', ask: 'Ask', cancel: 'Cancel', hint: 'Drag on the screen to mark · Enter sends · Esc cancels', pending: 'The agent wants to do something that may not be undoable:', allow: 'Allow', deny: 'Decline', live: '● Listening: speak while you mark', held: 'It will act here' }
   const $ = (s) => document.querySelector(s)
   const note = $('.note'), draft = $('.draft'), list = $('.marks'), bar = $('.bar')
   note.placeholder = T.note; $('.send').textContent = T.send; $('.ask').textContent = T.ask; $('.cancel').textContent = T.cancel; $('.hint').textContent = T.hint
@@ -77,11 +92,32 @@ input{width:260px;max-width:40vw;padding:5px 8px;border:1px solid #c8c8c8;border
     })
     $('.send').disabled = $('.ask').disabled = marks.length === 0
   }
-  const finish = (action) => { if (done) return; done = true; window.${SCREEN_MARKER_BINDING}(JSON.stringify({ action, marks: action === 'cancel' ? [] : marks })) }
+  const finish = (action) => { if (done) return; done = true; window.${SCREEN_MARKER_BINDING}(JSON.stringify({ action, marks: action === 'send' || action === 'ask' ? marks : [] })) }
+  // What the agent shows on the frozen screen: the action that waits, and the places it pointed out.
+  const shownList = $('.shown-list')
+  const shown = (rect, text, held) => {
+    const el = document.createElement('div'); el.className = 'box shown' + (held ? ' held' : '')
+    place(el, { x: rect.x / sx(), y: rect.y / sy(), width: rect.width / sx(), height: rect.height / sy() })
+    const label = document.createElement('span'); label.textContent = text; el.appendChild(label); shownList.appendChild(el)
+  }
+  const drawShown = () => {
+    shownList.textContent = ''
+    ;(DATA.pointers || []).forEach((p) => shown(p.rect, p.text, false))
+    if (DATA.pending && DATA.pending.rect) shown(DATA.pending.rect, T.held, true)
+  }
+  drawShown(); addEventListener('resize', drawShown)
+  if (DATA.pending) {
+    const pending = $('.pending'); pending.hidden = false
+    pending.querySelector('b').textContent = T.pending; pending.querySelector('code').textContent = DATA.pending.text
+    $('.allow').textContent = T.allow; $('.deny').textContent = T.deny
+    $('.allow').addEventListener('click', () => finish('allow')); $('.deny').addEventListener('click', () => finish('deny'))
+  }
+  if (DATA.listening) { const live = $('.live'); live.hidden = false; live.textContent = T.live }
   $('.send').addEventListener('click', () => finish('send'))
   $('.ask').addEventListener('click', () => finish('ask'))
   $('.cancel').addEventListener('click', () => finish('cancel'))
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') finish('cancel') })
+  // Enter sends what was marked, so the hands need not travel to the toolbar; an input-method composition keeps its Enter.
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') finish('cancel'); else if (e.key === 'Enter' && !e.isComposing && marks.length > 0) finish('send') })
   addEventListener('pointerdown', (e) => {
     if (bar.contains(e.target)) return
     start = { x: e.clientX, y: e.clientY }; draft.hidden = false; place(draft, { ...start, width: 0, height: 0 })
@@ -131,7 +167,9 @@ export async function markOnScreen(
       ...options.locale === undefined ? {} : { locale: options.locale },
     })
     const page = await context.newPage()
-    const html = SCREEN_MARKER_PAGE.replace('@W@', String(shot.width)).replace('@H@', String(shot.height))
+    // `<` is escaped so text shown on the screen cannot close the script element.
+    const data = JSON.stringify(options.overlay ?? { pointers: [], listening: false }).replace(/</gu, '\\u003c')
+    const html = SCREEN_MARKER_PAGE.replace('@W@', String(shot.width)).replace('@H@', String(shot.height)).replace('@DATA@', () => data)
     await page.route(`${SCREEN_MARKER_ORIGIN}/**`, route => route.fulfill(new URL(route.request().url()).pathname === '/shot.png'
       ? { status: 200, contentType: 'image/png', body: shot.png }
       : { status: 200, contentType: 'text/html; charset=utf-8', body: html }))
@@ -184,6 +222,7 @@ export function parseScreenMarks(json: string): ScreenMarkResult {
   }
   if (typeof value !== 'object' || value === null) return { action: 'cancel', marks: [] }
   const { action, marks } = value as { action?: unknown; marks?: unknown }
+  if (action === 'allow' || action === 'deny') return { action, marks: [] }
   if (action !== 'send' && action !== 'ask') return { action: 'cancel', marks: [] }
   const parsed: MarkInput[] = []
   for (const m of Array.isArray(marks) ? marks : []) {

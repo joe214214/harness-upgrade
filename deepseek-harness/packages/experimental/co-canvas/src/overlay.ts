@@ -25,6 +25,8 @@ export type OverlayMessage =
   | { readonly type: 'ask'; readonly question: string }
   | { readonly type: 'send'; readonly note: string }
   /** Something the user did on the page themselves while the agent did not hold control. */
+  /** The user pressed a mouse button, a key or the wheel on the page while the agent held control. */
+  | { readonly type: 'touch' }
   | { readonly type: 'did'; readonly action: 'click' | 'fill' | 'key'; readonly what: string; readonly value: string; readonly secret: boolean }
 
 /** State the Host pushes to the toolbar after every change. */
@@ -145,7 +147,15 @@ export const OVERLAY_SOURCE = String.raw`(() => {
     const text = String(label).replace(/\s+/g, ' ').trim().slice(0, 80)
     return text ? role + ' "' + text + '"' : role
   }
-  const mine = (event) => event.isTrusted && state.control !== 'agent' && event.target instanceof Element && event.target !== host
+  // The first press on the page while the agent works is reported at once, so the agent can step aside;
+  // what follows within a few seconds is the user's own doing even before the new state arrives.
+  let touched = 0
+  const mine = (event) => event.isTrusted && (state.control !== 'agent' || Date.now() - touched < 5000) && event.target instanceof Element && event.target !== host
+  const touch = (event) => {
+    if (!event.isTrusted || state.control !== 'agent' || event.target === host || Date.now() - touched < 1000) return
+    touched = Date.now()
+    send({ type: 'touch' })
+  }
   // document.open() erases window listeners as well, so they are attached again with every rebuilt toolbar;
   // the previous set, if it survived, is withdrawn first.
   let watching = null
@@ -153,6 +163,7 @@ export const OVERLAY_SOURCE = String.raw`(() => {
   if (watching) watching.abort()
   watching = new AbortController()
   const options = { capture: true, signal: watching.signal }
+  for (const kind of ['mousedown', 'keydown', 'wheel']) window.addEventListener(kind, touch, { capture: true, passive: true, signal: watching.signal })
   window.addEventListener('click', (event) => {
     if (!mine(event) || drawing) return
     const el = event.target.closest('a,button,input,select,textarea,label,summary,[role],[onclick]') || event.target

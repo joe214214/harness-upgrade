@@ -89,6 +89,27 @@ Owner of the shared browser and of the user's marks and control.
 @Remote async voice(input: VoiceInput, signal: AbortSignal): Promise<VoiceOutcome>
 
 /**
+ * Keep what the user did during the latest takeover as a routine that can be run again.
+ * @param name - what the user calls it.
+ * @returns the saved routine.
+ * @throws RemoteError when the user did nothing that was recorded.
+ */
+@Remote async saveRoutine(name: string): Promise<CanvasRoutine>
+
+/**
+ * Forget a saved routine.
+ * @param id - the routine.
+ */
+@Remote async deleteRoutine(id: string): Promise<void>
+
+/**
+ * Ask the agent to repeat a saved routine.
+ * @param id - the routine.
+ * @throws RemoteError when the routine is not saved or no conversation exists to run it in.
+ */
+@Remote runRoutine(id: string): void
+
+/**
  * Remove something the agent pointed out.
  * @param id - the pointer.
  */
@@ -193,10 +214,11 @@ Owner of the shared browser and of the user's marks and control.
  * @param delayMs - time to bring the screen to mark to the front.
  * @param locale - language of the marker's toolbar, the panel's own.
  * @param defaultQuestion - question asked when the user asks without writing a note, in that language.
+ * @param hold - keep sent marks as drafts instead of delivering them: the user's spoken words follow through `voice` and take them along.
  * @returns what the user chose and how many marks were recorded.
  * @throws RemoteError when the desktop surface is disabled.
  */
-@Remote async markScreen(delayMs: number, locale?: string, defaultQuestion?: string): Promise<ScreenMarkOutcome>
+@Remote async markScreen(delayMs: number, locale?: string, defaultQuestion?: string, hold?: boolean): Promise<ScreenMarkOutcome>
 
 /**
  * Record one mark as a draft, grounded to the element or window under its focus point. A draft

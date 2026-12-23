@@ -1335,6 +1335,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ModelChoice: 'packages/experimental/co-canvas/README.md',
   CanvasDecision: 'packages/experimental/co-canvas/README.md',
   VoiceInput: 'packages/experimental/co-canvas/README.md',
+  CanvasRoutine: 'packages/experimental/co-canvas/README.md',
   VoiceOutcome: 'packages/experimental/co-canvas/README.md',
   BridgeState: 'packages/experimental/agent-bridge/README.md',
   ExternalAgent: 'packages/experimental/agent-bridge/README.md',

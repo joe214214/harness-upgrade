@@ -1,7 +1,8 @@
 /** Injected co-canvas actions and observable state. */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
-  CanvasControl, CanvasDecision, CanvasFrame, CanvasInput, CanvasMark, CanvasState, MarkInput, ModelChoice, VoiceInput, VoiceOutcome,
+  CanvasControl, CanvasDecision, CanvasFrame, CanvasInput, CanvasMark, CanvasRoutine, CanvasState, MarkInput, ModelChoice, ScreenMarkOutcome, VoiceInput,
+  VoiceOutcome,
 } from '@deepseek-ai/dsh-co-canvas/types'
 
 /** Host actions and live sources for one co-canvas tab. */
@@ -40,8 +41,13 @@ export interface CanvasInjected {
   readonly revokeApp: (app: string) => Promise<void>
   /** Strike out, restore, or write on a step of the agent's plan. */
   readonly editPlan: (index: number, removed: boolean, note: string) => Promise<void>
-  /** After a delay, freeze the screen full screen and mark on it. */
-  readonly markScreen: (delayMs: number, locale: string, defaultQuestion: string) => Promise<unknown>
+  /** After a delay, freeze the screen full screen and mark on it; with `hold`, sent marks wait for the user's words. */
+  readonly markScreen: (delayMs: number, locale: string, defaultQuestion: string, hold: boolean) => Promise<ScreenMarkOutcome>
+  /** Keep what the user just did themselves as a routine. */
+  readonly saveRoutine: (name: string) => Promise<CanvasRoutine>
+  readonly deleteRoutine: (id: string) => Promise<void>
+  /** Ask the agent to repeat a saved routine. */
+  readonly runRoutine: (id: string) => Promise<void>
 }
 
 declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {

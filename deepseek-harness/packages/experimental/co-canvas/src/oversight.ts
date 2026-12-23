@@ -4,7 +4,7 @@
  * and changing the plan the agent shared. The text the agent receives for each is built here.
  * @module @deepseek-ai/dsh-co-canvas/oversight
  */
-import type { CanvasAttention, CanvasPlan, CanvasPlanStep } from './types.ts'
+import type { ActionVerb, CanvasAttention, CanvasPlan, CanvasPlanStep } from './types.ts'
 
 /**
  * Default pattern of applications the agent may never operate or launch: terminals and shells,
@@ -107,4 +107,42 @@ export function attentionOf(state: { failed: boolean; waiting: boolean; held: bo
   if (state.failed) return 'failed'
   if (state.held) return 'paused'
   return state.busy ? 'working' : 'idle'
+}
+
+/** Tool-name patterns and the kind of action each one is, most specific first. */
+const VERBS: readonly (readonly [RegExp, ActionVerb, readonly string[]])[] = [
+  [/upload|set_input_files/u, 'upload', ['element', 'paths', 'files']],
+  [/select|choose/u, 'choose', ['values', 'element', 'label']],
+  [/drag/u, 'drag', ['startElement', 'element']],
+  [/click|tap/u, 'click', ['element', 'label', 'text']],
+  [/type|fill|set_value|input/u, 'type', ['element', 'label', 'text', 'value']],
+  [/hotkey|press|key/u, 'press', ['key', 'keys', 'combo']],
+  [/navigate|open/u, 'open', ['url']],
+  [/evaluate|run_code|script/u, 'run', ['element']],
+  [/launch/u, 'launch', ['app', 'app_name', 'name', 'bundle_id', 'path']],
+  [/kill|close/u, 'close', ['app', 'app_name', 'name']],
+]
+
+/**
+ * Say what a tool call does in a few words a person can read or hear.
+ * @param tool - tool name without its provider prefix.
+ * @param args - the call's arguments.
+ * @param label - what the targeted element says on the page, when known.
+ * @returns the kind of action and what it acts on; `other` with the tool's name when neither is clear.
+ */
+export function actionSummary(tool: string, args: Readonly<Record<string, unknown>>, label = ''): { verb: ActionVerb; object: string } {
+  const name = tool.toLowerCase()
+  // What the element itself says comes first; the agent's own wording follows when it adds something.
+  const named = (text: string): string => (label === '' || text.toLowerCase().includes(label.toLowerCase()) ? text : `${label} (${text})`).slice(0, 100)
+  for (const [pattern, verb, keys] of VERBS) {
+    if (!pattern.test(name)) continue
+    for (const key of keys) {
+      const value = args[key]
+      const text = typeof value === 'string' ? value : Array.isArray(value) ? value.filter(item => typeof item === 'string').join(', ') : ''
+      if (text.trim() !== '') return { verb, object: verb === 'click' ? named(text.trim().slice(0, 80)) : text.trim().slice(0, 80) }
+    }
+    if (label !== '') return { verb, object: label }
+    break
+  }
+  return { verb: 'other', object: tool.replace(/_/gu, ' ') }
 }

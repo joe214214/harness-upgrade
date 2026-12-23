@@ -13,6 +13,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'co-canvas/no-plan-step': { readonly index: number }
     /** Speech was sent but no speech recognition service is mounted. */
     'co-canvas/no-speech': Record<string, never>
+    /** A routine was named that is not saved, or there is nothing to save as one. */
+    'co-canvas/no-routine': { readonly id: string }
     /** No configured model provider offers the model chosen for side questions. */
     'co-canvas/no-model': { readonly model: string }
     /** The desktop surface is disabled in this composition. */
@@ -133,6 +135,22 @@ export interface CanvasState {
   readonly attention: CanvasAttention
   /** Things the agent pointed out on the screen for the user, oldest first. */
   readonly pointers: readonly CanvasPointer[]
+  /** The agent was paused because the user touched the shared browser while it was working. */
+  readonly yielded: boolean
+  /** What the user did themselves during the latest takeover, one line each; it can be saved as a routine. */
+  readonly demonstration: readonly string[]
+  /** Routines the user saved, newest first. */
+  readonly routines: readonly CanvasRoutine[]
+}
+
+/** Something the user taught by doing it once, kept to be run again. */
+export interface CanvasRoutine {
+  readonly id: string
+  readonly name: string
+  readonly steps: readonly string[]
+  /** Page the demonstration started on; empty when it was not in the browser. */
+  readonly url: string
+  readonly at: number
 }
 
 /** Something the agent points out to the user on the live view. */
@@ -143,6 +161,8 @@ export interface CanvasPointer {
   readonly text: string
   /** Where it is, in the live view's coordinates; absent when the target could not be located. */
   readonly rect?: CanvasRect
+  /** Page the pointer was drawn on; it is withdrawn when the page changes. */
+  readonly url: string
 }
 
 /** One spoken or typed utterance of the user, with what they pointed at while saying it. */
@@ -159,7 +179,7 @@ export interface VoiceInput {
 export interface VoiceOutcome {
   readonly heard: string
   /** `nothing`: no speech was recognized. Otherwise the intent that was carried out. */
-  readonly did: 'nothing' | 'pause' | 'resume' | 'allow' | 'decline' | 'take' | 'handBack' | 'ask' | 'tell'
+  readonly did: 'nothing' | 'pause' | 'resume' | 'allow' | 'decline' | 'take' | 'handBack' | 'ask' | 'tell' | 'run'
 }
 
 /**
@@ -178,11 +198,17 @@ export interface CanvasConfirmation {
   readonly tool: string
   /** The call's arguments in one line. */
   readonly action: string
+  /** What the action does, for a sentence a person can read or hear: the kind of action and what it acts on. */
+  readonly verb: ActionVerb
+  readonly object: string
   /** Where the action lands, in the live view's coordinates; absent when the target could not be located. */
   readonly rect?: CanvasRect
   /** Application the action would operate; present for `app`. */
   readonly app?: string
 }
+
+/** The kinds of action a confirmation names in words; `other` names the tool itself. */
+export type ActionVerb = 'click' | 'type' | 'press' | 'open' | 'choose' | 'drag' | 'upload' | 'run' | 'launch' | 'close' | 'other'
 
 /** The user's answer to a {@link CanvasConfirmation}; `always` also remembers an application. */
 export type CanvasDecision = 'allow' | 'always' | 'deny'
@@ -221,7 +247,8 @@ export type CanvasInput =
 
 /** What the user did when marking the real screen, and how many marks were recorded. */
 export interface ScreenMarkOutcome {
-  readonly action: 'send' | 'ask' | 'cancel'
+  /** `allow` and `deny` decide the action that was waiting; `hold` keeps the marks as drafts for the words that follow. */
+  readonly action: 'send' | 'ask' | 'cancel' | 'allow' | 'deny' | 'hold'
   readonly marks: number
 }
 

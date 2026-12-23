@@ -9,6 +9,8 @@
 import { connect } from 'node:net'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
+import { isSnapshotRef } from './refs.ts'
+import type { SnapshotElement } from './refs.ts'
 import type { BrowserContext, CDPSession, Page } from 'playwright-core'
 import { OVERLAY_BINDING, OVERLAY_SOURCE, OVERLAY_TAG, OVERLAY_WORLD } from './overlay.ts'
 import type { OverlayMessage, OverlayState } from './overlay.ts'
@@ -110,6 +112,7 @@ export function parseToolbarMessage(payload: string): OverlayMessage | undefined
     case 'answer': return typeof m.questionId === 'string' ? { type: 'answer', questionId: m.questionId } : undefined
     case 'ask': return typeof m.question === 'string' ? { type: 'ask', question: m.question.slice(0, 500) } : undefined
     case 'send': return typeof m.note === 'string' ? { type: 'send', note: m.note.slice(0, 500) } : undefined
+    case 'touch': return { type: 'touch' }
     case 'did':
       if ((m.action !== 'click' && m.action !== 'fill' && m.action !== 'key') || typeof m.what !== 'string' || typeof m.value !== 'string') return undefined
       return { type: 'did', action: m.action, what: m.what.slice(0, 120), value: m.secret === true ? '' : m.value.slice(0, 200), secret: m.secret === true }
@@ -211,19 +214,49 @@ export class SharedBrowser {
   /**
    * Find where a browser tool's target is on the active page. The agent's tools name an element by
    * a CSS selector or by a reference from their own snapshot; only a selector can be resolved here.
-   * @param target - the tool call's target.
-   * @returns the element's box in viewport CSS pixels, or undefined when it is a snapshot reference, matches nothing, or is off screen.
+   * @param target - the tool call's target: a selector, or a snapshot reference.
+   * @param element - what the latest snapshot says about a reference.
+   * @returns the element's box in viewport CSS pixels, or undefined when it matches nothing, is off screen, or is a reference that cannot be found again with certainty.
    */
-  async locate(target: string): Promise<CanvasRect | undefined> {
+  async locate(target: string, element?: SnapshotElement): Promise<CanvasRect | undefined> {
     const page = this.page
-    if (page === undefined || target.trim() === '' || /^(f\d+)?e\d+$/u.test(target.trim())) return undefined
+    if (page === undefined || target.trim() === '') return undefined
     try {
+      if (isSnapshotRef(target)) {
+        // A reference inside a frame, or an element the snapshot gives no name, cannot be found again with certainty.
+        if (element === undefined || element.name === '' || target.trim().startsWith('f')) return undefined
+        const matches = page.getByRole(element.role as Parameters<Page['getByRole']>[0], { name: element.name, exact: true })
+        // The page may have changed since the snapshot: a box is drawn only while the same elements are there.
+        if (await matches.count() !== element.count) return undefined
+        const box = await matches.nth(element.index).boundingBox({ timeout: 1500 })
+        return box === null ? undefined : { x: box.x, y: box.y, width: box.width, height: box.height }
+      }
       const box = await page.locator(target).first().boundingBox({ timeout: 1500 })
       return box === null ? undefined : { x: box.x, y: box.y, width: box.width, height: box.height }
     } catch (error: unknown) {
       // Not a selector this page can resolve: the confirmation is shown without a box.
       void error
       return undefined
+    }
+  }
+
+  /**
+   * Read what an element named by a selector says on the page: its label or its text.
+   * @param target - a CSS selector.
+   * @returns the text, or empty when the selector matches nothing or the page does not answer in time.
+   */
+  async label(target: string): Promise<string> {
+    const page = this.page
+    if (page === undefined || target.trim() === '' || isSnapshotRef(target)) return ''
+    try {
+      return await page.locator(target).first().evaluate(
+        el => (el.getAttribute('aria-label') ?? (el instanceof HTMLInputElement ? el.value : (el as HTMLElement).innerText) ?? '').replace(/\s+/gu, ' ').trim().slice(0, 80),
+        undefined, { timeout: 800 },
+      )
+    } catch (error: unknown) {
+      // Not a selector this page can resolve: the call is judged by its own words alone.
+      void error
+      return ''
     }
   }
 

@@ -766,6 +766,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError when a recording is sent and no speech recognition service is mounted.'],
       },
       {
+        signature: '@Remote async saveRoutine(name: string): Promise<CanvasRoutine>',
+        description: 'Keep what the user did during the latest takeover as a routine that can be run again.',
+        parameters: [{ name: 'name', description: 'what the user calls it.' }],
+        returns: 'the saved routine.',
+        throws: ['RemoteError when the user did nothing that was recorded.'],
+      },
+      {
+        signature: '@Remote async deleteRoutine(id: string): Promise<void>',
+        description: 'Forget a saved routine.',
+        parameters: [{ name: 'id', description: 'the routine.' }],
+      },
+      {
+        signature: '@Remote runRoutine(id: string): void',
+        description: 'Ask the agent to repeat a saved routine.',
+        parameters: [{ name: 'id', description: 'the routine.' }],
+        throws: ['RemoteError when the routine is not saved or no conversation exists to run it in.'],
+      },
+      {
         signature: '@Remote dismissPointer(id: string): void',
         description: 'Remove something the agent pointed out.',
         parameters: [{ name: 'id', description: 'the pointer.' }],
@@ -840,9 +858,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError when the step is gone or no agent has acted yet.'],
       },
       {
-        signature: '@Remote async markScreen(delayMs: number, locale?: string, defaultQuestion?: string): Promise<ScreenMarkOutcome>',
+        signature: '@Remote async markScreen(delayMs: number, locale?: string, defaultQuestion?: string, hold?: boolean): Promise<ScreenMarkOutcome>',
         description: 'Mark the real screen: after a delay, show a frozen screenshot full screen and collect marks on it.',
-        parameters: [{ name: 'delayMs', description: 'time to bring the screen to mark to the front.' }, { name: 'locale', description: 'language of the marker\'s toolbar, the panel\'s own.' }, { name: 'defaultQuestion', description: 'question asked when the user asks without writing a note, in that language.' }],
+        parameters: [{ name: 'delayMs', description: 'time to bring the screen to mark to the front.' }, { name: 'locale', description: 'language of the marker\'s toolbar, the panel\'s own.' }, { name: 'defaultQuestion', description: 'question asked when the user asks without writing a note, in that language.' }, { name: 'hold', description: 'keep sent marks as drafts instead of delivering them: the user\'s spoken words follow through `voice` and take them along.' }],
         returns: 'what the user chose and how many marks were recorded.',
         throws: ['RemoteError when the desktop surface is disabled.'],
       },
@@ -7769,6 +7787,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ActionCardView {\n    readonly proposals: Readonly<Record<string, ActionCardProposal>>;\n    readonly decisions: Readonly<Record<string, ActionCardDecision>>;\n}',
   },
   {
+    name: 'ActionVerb',
+    declaration: 'export type ActionVerb = \'click\' | \'type\' | \'press\' | \'open\' | \'choose\' | \'drag\' | \'upload\' | \'run\' | \'launch\' | \'close\' | \'other\';',
+  },
+  {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
   },
@@ -8178,7 +8200,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CanvasConfirmation',
-    declaration: 'export interface CanvasConfirmation {\n    readonly id: string;\n    readonly kind: \'irreversible\' | \'app\';\n    readonly surface: CanvasSurface;\n    readonly tool: string;\n    readonly action: string;\n    readonly rect?: CanvasRect;\n    readonly app?: string;\n}',
+    declaration: 'export interface CanvasConfirmation {\n    readonly id: string;\n    readonly kind: \'irreversible\' | \'app\';\n    readonly surface: CanvasSurface;\n    readonly tool: string;\n    readonly action: string;\n    readonly verb: ActionVerb;\n    readonly object: string;\n    readonly rect?: CanvasRect;\n    readonly app?: string;\n}',
   },
   {
     name: 'CanvasControl',
@@ -8210,7 +8232,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CanvasPointer',
-    declaration: 'export interface CanvasPointer {\n    readonly id: string;\n    readonly surface: CanvasSurface;\n    readonly text: string;\n    readonly rect?: CanvasRect;\n}',
+    declaration: 'export interface CanvasPointer {\n    readonly id: string;\n    readonly surface: CanvasSurface;\n    readonly text: string;\n    readonly rect?: CanvasRect;\n    readonly url: string;\n}',
   },
   {
     name: 'CanvasQuestion',
@@ -8221,8 +8243,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CanvasRect {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
   },
   {
+    name: 'CanvasRoutine',
+    declaration: 'export interface CanvasRoutine {\n    readonly id: string;\n    readonly name: string;\n    readonly steps: readonly string[];\n    readonly url: string;\n    readonly at: number;\n}',
+  },
+  {
     name: 'CanvasState',
-    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly steps: readonly CanvasStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n    readonly confirmation: CanvasConfirmation | null;\n    readonly plan: CanvasPlan | null;\n    readonly apps: readonly string[];\n    readonly attention: CanvasAttention;\n    readonly pointers: readonly CanvasPointer[];\n}',
+    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly steps: readonly CanvasStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n    readonly confirmation: CanvasConfirmation | null;\n    readonly plan: CanvasPlan | null;\n    readonly apps: readonly string[];\n    readonly attention: CanvasAttention;\n    readonly pointers: readonly CanvasPointer[];\n    readonly yielded: boolean;\n    readonly demonstration: readonly string[];\n    readonly routines: readonly CanvasRoutine[];\n}',
   },
   {
     name: 'CanvasStep',
@@ -8939,6 +8965,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DeliveryRetentionBounds',
     declaration: 'export interface DeliveryRetentionBounds {\n    readonly days: number;\n    readonly records: number;\n}',
+  },
+  {
+    name: 'DesktopAim',
+    declaration: 'export interface DesktopAim {\n    readonly pid?: number;\n    readonly windowId?: string;\n    readonly point?: {\n        readonly x: number;\n        readonly y: number;\n    };\n    readonly screen: boolean;\n}',
   },
   {
     name: 'DesktopCapture',
@@ -11250,7 +11280,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'OverlayMessage',
-    declaration: 'export type OverlayMessage = {\n    readonly type: \'hello\';\n} | {\n    readonly type: \'mark\';\n    readonly shape: \'box\' | \'point\';\n    readonly rect: {\n        x: number;\n        y: number;\n        width: number;\n        height: number;\n    };\n    readonly note: string;\n} | {\n    readonly type: \'control\';\n    readonly control: \'agent\' | \'paused\';\n} | {\n    readonly type: \'answer\';\n    readonly questionId: string;\n} | {\n    readonly type: \'ask\';\n    readonly question: string;\n} | {\n    readonly type: \'send\';\n    readonly note: string;\n} | {\n    readonly type: \'did\';\n    readonly action: \'click\' | \'fill\' | \'key\';\n    readonly what: string;\n    readonly value: string;\n    readonly secret: boolean;\n};',
+    declaration: 'export type OverlayMessage = {\n    readonly type: \'hello\';\n} | {\n    readonly type: \'mark\';\n    readonly shape: \'box\' | \'point\';\n    readonly rect: {\n        x: number;\n        y: number;\n        width: number;\n        height: number;\n    };\n    readonly note: string;\n} | {\n    readonly type: \'control\';\n    readonly control: \'agent\' | \'paused\';\n} | {\n    readonly type: \'answer\';\n    readonly questionId: string;\n} | {\n    readonly type: \'ask\';\n    readonly question: string;\n} | {\n    readonly type: \'send\';\n    readonly note: string;\n} | {\n    readonly type: \'touch\';\n} | {\n    readonly type: \'did\';\n    readonly action: \'click\' | \'fill\' | \'key\';\n    readonly what: string;\n    readonly value: string;\n    readonly secret: boolean;\n};',
   },
   {
     name: 'OverlayState',
@@ -12206,7 +12236,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScreenMarkOutcome',
-    declaration: 'export interface ScreenMarkOutcome {\n    readonly action: \'send\' | \'ask\' | \'cancel\';\n    readonly marks: number;\n}',
+    declaration: 'export interface ScreenMarkOutcome {\n    readonly action: \'send\' | \'ask\' | \'cancel\' | \'allow\' | \'deny\' | \'hold\';\n    readonly marks: number;\n}',
   },
   {
     name: 'SearchFileMatches',
@@ -13078,7 +13108,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SharedBrowser',
-    declaration: 'export class SharedBrowser {\n    onToolbar: ((page: Page, message: OverlayMessage) => void) | undefined;\n    constructor(private readonly options: SharedBrowserOptions);\n    get endpoint(): string;\n    async start(): Promise<void>;\n    async close(): Promise<void>;\n    subscribe(listener: () => void): () => void;\n    get page(): Page | undefined;\n    async describe(target?: Page): Promise<{\n        url: string;\n        title: string;\n    }>;\n    async locate(target: string): Promise<CanvasRect | undefined>;\n    async zoom(rect: CanvasRect): Promise<Buffer | undefined>;\n    async *frames(signal: AbortSignal): AsyncIterable<CanvasFrame>;\n    async capture(page: Page | undefined, shape: MarkShape, rect: CanvasRect, focus: {\n        x: number;\n        y: number;\n    }, margin: number | undefined): Promise<Capture>;\n    pushToolbarState(stateOf: (url: string) => OverlayState): void;\n    pushToolbarStateTo(page: Page, state: OverlayState): void;\n    async input(input: CanvasInput): Promise<void>;\n    viewport(): {\n        width: number;\n        height: number;\n    };\n}',
+    declaration: 'export class SharedBrowser {\n    onToolbar: ((page: Page, message: OverlayMessage) => void) | undefined;\n    constructor(private readonly options: SharedBrowserOptions);\n    get endpoint(): string;\n    async start(): Promise<void>;\n    async close(): Promise<void>;\n    subscribe(listener: () => void): () => void;\n    get page(): Page | undefined;\n    async describe(target?: Page): Promise<{\n        url: string;\n        title: string;\n    }>;\n    async locate(target: string, element?: SnapshotElement): Promise<CanvasRect | undefined>;\n    async label(target: string): Promise<string>;\n    async zoom(rect: CanvasRect): Promise<Buffer | undefined>;\n    async *frames(signal: AbortSignal): AsyncIterable<CanvasFrame>;\n    async capture(page: Page | undefined, shape: MarkShape, rect: CanvasRect, focus: {\n        x: number;\n        y: number;\n    }, margin: number | undefined): Promise<Capture>;\n    pushToolbarState(stateOf: (url: string) => OverlayState): void;\n    pushToolbarStateTo(page: Page, state: OverlayState): void;\n    async input(input: CanvasInput): Promise<void>;\n    viewport(): {\n        width: number;\n        height: number;\n    };\n}',
   },
   {
     name: 'SharedBrowserOptions',
@@ -13086,7 +13116,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SharedDesktop',
-    declaration: 'export class SharedDesktop {\n    constructor(private readonly options: SharedDesktopOptions);\n    async screenshot(): Promise<DesktopShot>;\n    async toFrame(shot: DesktopShot): Promise<CanvasFrame>;\n    async windowImage(bounds: CanvasRect | undefined): Promise<Buffer>;\n    async window(pid?: number, windowId?: string): Promise<DesktopWindow | undefined>;\n    async *frames(signal: AbortSignal): AsyncIterable<CanvasFrame>;\n    async capture(shape: MarkShape, rect: CanvasRect, focus: {\n        x: number;\n        y: number;\n    }, margin: number | undefined, shot?: DesktopShot): Promise<DesktopCapture>;\n    async close(): Promise<void>;\n}',
+    declaration: 'export class SharedDesktop {\n    constructor(private readonly options: SharedDesktopOptions);\n    async screenshot(): Promise<DesktopShot>;\n    async toFrame(shot: DesktopShot): Promise<CanvasFrame>;\n    async windowImage(bounds: CanvasRect | undefined): Promise<Buffer>;\n    async window(pid?: number, windowId?: string): Promise<DesktopWindow | undefined>;\n    async aimed(aim: DesktopAim): Promise<DesktopWindow | undefined>;\n    async *frames(signal: AbortSignal): AsyncIterable<CanvasFrame>;\n    async capture(shape: MarkShape, rect: CanvasRect, focus: {\n        x: number;\n        y: number;\n    }, margin: number | undefined, shot?: DesktopShot): Promise<DesktopCapture>;\n    async close(): Promise<void>;\n}',
   },
   {
     name: 'SharedDesktopOptions',
@@ -13255,6 +13285,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillViewOptions',
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
+  },
+  {
+    name: 'SnapshotElement',
+    declaration: 'export interface SnapshotElement {\n    readonly role: string;\n    readonly name: string;\n    readonly index: number;\n    readonly count: number;\n}',
   },
   {
     name: 'SpeechAutomaticChoice',
@@ -14346,7 +14380,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VoiceOutcome',
-    declaration: 'export interface VoiceOutcome {\n    readonly heard: string;\n    readonly did: \'nothing\' | \'pause\' | \'resume\' | \'allow\' | \'decline\' | \'take\' | \'handBack\' | \'ask\' | \'tell\';\n}',
+    declaration: 'export interface VoiceOutcome {\n    readonly heard: string;\n    readonly did: \'nothing\' | \'pause\' | \'resume\' | \'allow\' | \'decline\' | \'take\' | \'handBack\' | \'ask\' | \'tell\' | \'run\';\n}',
   },
   {
     name: 'VoiceSelection',

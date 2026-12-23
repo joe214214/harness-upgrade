@@ -140,6 +140,31 @@ describe.skipIf(executablePath === undefined)('marking on the real screen', () =
     ] })
   }, 60_000)
 
+  it('shows the waiting action and what the agent pointed out on the frozen screen, and takes the decision there', async () => {
+    const shot: DesktopShot = { png: await screenPng(), pixelWidth: 200, pixelHeight: 100, width: 1600, height: 800 }
+    let seen: { pending: string; boxes: string[]; live: boolean } | undefined
+    const result = await markOnScreen(shot, {
+      headless: true, executablePath,
+      overlay: {
+        pending: { text: 'click </script><b>Send</b>', rect: { x: 400, y: 200, width: 44, height: 44 } },
+        pointers: [{ text: 'The total is here', rect: { x: 800, y: 400, width: 200, height: 100 } }], listening: true,
+      },
+    }, AbortSignal.timeout(30_000), (page) => {
+      void (async () => {
+        seen = await page.evaluate(() => ({
+          pending: document.querySelector('.pending code')!.textContent,
+          boxes: [...document.querySelectorAll('.box.shown')].map(el => `${el.textContent} @${(el as HTMLElement).style.left},${(el as HTMLElement).style.top}`),
+          live: !(document.querySelector('.live') as HTMLElement).hidden,
+        }))
+        await page.click('.allow')
+      })().catch(() => {}) // the marker closes the page once the decision is made
+    })
+    expect(result).toEqual({ action: 'allow', marks: [] })
+    // The text is shown as text; markup inside it stays inert.
+    expect(seen).toEqual({ pending: 'click </script><b>Send</b>', boxes: ['The total is here @800px,400px', 'It will act here @400px,200px'], live: true })
+    expect(parseScreenMarks(JSON.stringify({ action: 'deny', marks: [{ shape: 'box' }] }))).toEqual({ action: 'deny', marks: [] })
+  }, 60_000)
+
   it('reports a cancelled marking when the user presses Escape', async () => {
     const shot: DesktopShot = { png: await screenPng(), pixelWidth: 200, pixelHeight: 100, width: 800, height: 400 }
     const result = await markOnScreen(shot, { headless: true, executablePath }, AbortSignal.timeout(30_000), (page) => {

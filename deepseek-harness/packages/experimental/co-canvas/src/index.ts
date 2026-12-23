@@ -31,7 +31,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView, ToolDefinition, ToolExecution } from '@deepseek-ai/dsh-tools'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { SharedBrowser } from './browser.ts'
-import { SharedDesktop, openCuaDriver } from './desktop.ts'
+import { SharedDesktop, desktopAim, openCuaDriver } from './desktop.ts'
 import type { DesktopShot } from './desktop.ts'
 import { markOnScreen } from './screen-marker.ts'
 import type { Page } from 'playwright-core'
@@ -40,13 +40,16 @@ import { describeMark, marksMessage } from './marks.ts'
 import { BRIEF_SYSTEM, TaskBriefTracker, parseBriefSummary } from './brief.ts'
 import { StepHistory, describeArgs } from './history.ts'
 import { askSide, listChoices, resolveChoice } from './sidecar.ts'
-import { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, attentionOf, mergePlan, newPlan, planEditMessage } from './oversight.ts'
+import { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, actionSummary, attentionOf, mergePlan, newPlan, planEditMessage } from './oversight.ts'
 import { looksIrreversible } from './history.ts'
-import { demonstrationLines, voiceIntent, voiceMessage } from './voice.ts'
+import { demonstrationLines, routineMessage, routineNamed, routineSteps, voiceIntent, voiceMessage } from './voice.ts'
 import type { Deed } from './voice.ts'
+import { parseSnapshot } from './refs.ts'
+import type { SnapshotElement } from './refs.ts'
 import type { SideModels } from './sidecar.ts'
 import type {
-  CanvasConfirmation, CanvasControl, CanvasDecision, CanvasFrame, CanvasInput, CanvasMark, CanvasPlan, CanvasPointer, CanvasQuestion, CanvasState, CanvasSurface, DesktopWindow, MarkInput,
+  CanvasConfirmation, CanvasControl, CanvasDecision, CanvasFrame, CanvasInput, CanvasMark, CanvasPlan, CanvasPointer, CanvasQuestion, CanvasRect, CanvasRoutine, CanvasState, CanvasSurface,
+  DesktopWindow, MarkInput,
   ModelChoice, VoiceInput, VoiceOutcome,
   ScreenMarkOutcome, SideAnswer, CanvasStep,
 } from './types.ts'
@@ -58,12 +61,14 @@ export type { BriefAction, BriefSummarizer } from './brief.ts'
 export { StepHistory, cropFrame, describeArgs, looksIrreversible } from './history.ts'
 export type { StepInput } from './history.ts'
 export { SIDE_SYSTEM, askSide, listChoices, resolveChoice } from './sidecar.ts'
-export { demonstrationLines, voiceIntent, voiceMessage } from './voice.ts'
-export type { Deed, VoiceIntent } from './voice.ts'
-export { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, appName, attentionOf, mergePlan, newPlan, planEditMessage } from './oversight.ts'
+export { demonstrationLines, routineMessage, routineNamed, routineSteps, voiceIntent, voiceMessage } from './voice.ts'
+export type { Deed, Routine, VoiceIntent } from './voice.ts'
+export { isSnapshotRef, parseSnapshot } from './refs.ts'
+export type { SnapshotElement } from './refs.ts'
+export { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, appName, attentionOf, mergePlan, newPlan, planEditMessage, actionSummary } from './oversight.ts'
 export type { SideModels, SideRequest } from './sidecar.ts'
-export { SharedDesktop, actionWindow, markSvg, openCuaDriver, windowAt } from './desktop.ts'
-export type { DesktopCapture, DesktopDriver, DesktopShot, DesktopToolResult, SharedDesktopOptions } from './desktop.ts'
+export { SharedDesktop, actionWindow, desktopAim, markSvg, openCuaDriver, windowAt } from './desktop.ts'
+export type { DesktopAim, DesktopCapture, DesktopDriver, DesktopShot, DesktopToolResult, SharedDesktopOptions } from './desktop.ts'
 export { SCREEN_MARKER_BINDING, markOnScreen, parseScreenMarks } from './screen-marker.ts'
 export type { ScreenMarkResult, ScreenMarkerOptions } from './screen-marker.ts'
 export { SharedBrowser, parseToolbarMessage, portInUse } from './browser.ts'
@@ -164,6 +169,8 @@ export interface Config {
   appAccess: 'ask' | 'allow'
   /** Regular expression of application names the agent may never operate or launch, matched in lower case. */
   blockedApps: string
+  /** Pause the agent when the user presses a mouse button, a key or the wheel in the shared browser's own window while it works. */
+  yieldOnInput: boolean
 }
 
 /** Model-facing reason for a browser or desktop action that was chosen before the user's latest input. */
@@ -203,6 +210,7 @@ interface PanelSettings {
   readonly pauseOnAsk?: boolean
   /** Applications allowed with "always". */
   readonly apps?: readonly string[]
+  readonly routines?: readonly CanvasRoutine[]
 }
 
 /** How a held action ended: the user's decision, or `marked` when they sent marks instead. */
@@ -219,6 +227,21 @@ const MAX_ANSWERS = 50
 /** Most of the user's own actions kept for one delivery, and most things pointed out at once. */
 const MAX_DEEDS = 40
 const MAX_POINTERS = 5
+const MAX_ROUTINES = 30
+
+/** Input on the page counts as the agent's for this long after a browser tool starts, and after it returns. */
+const ACTING_LIMIT_MS = 30_000
+const ACTING_GRACE_MS = 700
+
+/** Half the edge of the box drawn around a desktop action's point, in screen points. */
+const POINT_BOX = 22
+
+/** The text blocks of a tool result, joined; other content is skipped. */
+function resultText(result: unknown): string {
+  const content = (result as { content?: unknown } | null)?.content
+  if (!Array.isArray(content)) return ''
+  return content.map(block => (typeof block === 'object' && block !== null && (block as { type?: unknown }).type === 'text' ? String((block as { text?: unknown }).text ?? '') : '')).join('\n')
+}
 
 const optionalString = z.union([z.string().min(1), z.const(undefined)])
 
@@ -378,6 +401,7 @@ export default class CoCanvas extends TypertRemoteService {
     confirmRisky: z.union([z.const('off' as const), z.const('watched' as const), z.const('always' as const)]).default('watched'),
     appAccess: z.union([z.const('ask' as const), z.const('allow' as const)]).default('ask'),
     blockedApps: z.string().min(1).default(BLOCKED_APPS),
+    yieldOnInput: z.boolean().default(true),
   })
 
   /** The shared Chromium the agent's browser tools attach to. */
@@ -428,6 +452,17 @@ export default class CoCanvas extends TypertRemoteService {
   /** What the user did on the page themselves since the agent's last delivery. */
   private deeds: Deed[] = []
   private pointers: CanvasPointer[] = []
+  /** Referenced elements of the page snapshot in the latest browser tool result. */
+  private snapshot: Map<string, SnapshotElement> | undefined
+  /** Until when input on the page is the agent's own: a browser tool is running or has just finished. */
+  private actingUntil = 0
+  private yielded = false
+  /** What the user did during the latest takeover, kept after delivery so it can be saved as a routine. */
+  private demo: Deed[] = []
+  /** The agent has been told the demonstration: the user's next action begins a new one. */
+  private demoDelivered = false
+  private demoUrl = ''
+  private routines: CanvasRoutine[] = []
 
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'coCanvas', { namespace: 'coCanvas' })
@@ -489,7 +524,10 @@ export default class CoCanvas extends TypertRemoteService {
       const stale = this.staleDenial()
       if (stale !== undefined) return stale
       const held = await this.oversee(exec, browserTool ? 'browser' : 'desktop')
-      return held ?? next()
+      if (held !== undefined) return held
+      // Input on the page from now until shortly after the result is the agent's; a call that never returns stops counting after a while.
+      if (browserTool) this.actingUntil = Date.now() + ACTING_LIMIT_MS
+      return next()
     })
     // The user's own request becomes part of the task brief.
     // Hidden tools are withdrawn per agent through the tool registry's own restriction, so their
@@ -513,12 +551,20 @@ export default class CoCanvas extends TypertRemoteService {
       if (message.source.kind !== 'user' || !this.isRoot(agent)) return
       this.agent = agent
       this.busy = true
+      // A new request makes what was pointed out for the last one stale.
+      this.pointers = []
       this.brief.noteRequest(message.content.map(b => (b.type === 'text' ? b.text : '')).join('\n'))
     })
     ctx.on('tools/post-execute', async (exec, _result, next) => {
       const downstream = await next()
       if (!this.isRoot(exec.agent)) return downstream
       const surface: CanvasSurface | undefined = gated.test(exec.name) ? 'browser' : gatedDesktop.test(exec.name) ? 'desktop' : undefined
+      if (surface === 'browser') {
+        this.actingUntil = Date.now() + ACTING_GRACE_MS
+        const text = resultText(_result)
+        const parsed = parseSnapshot(text)
+        if (parsed !== undefined) this.snapshot = parsed
+      }
       if (surface !== undefined) {
         // Recorded after the result returns, while the model thinks; the next gated action waits for it.
         this.capturing = this.capturing.then(() => this.recordStep(exec, surface)).catch((error: unknown) => {
@@ -635,6 +681,11 @@ export default class CoCanvas extends TypertRemoteService {
       heard = (await speech.transcribe(speech.resolve({ audio: Buffer.from(input.audioBase64, 'base64') }), signal)).text.trim()
     }
     if (heard === '' && input.mark === undefined) return { heard, did: 'nothing' }
+    const routine = input.mark === undefined ? routineNamed(heard, this.routines) : undefined
+    if (routine !== undefined) {
+      this.runRoutine(routine.id)
+      return { heard, did: 'run' }
+    }
     const intent = input.mark === undefined ? voiceIntent(heard, this.confirmation !== undefined) : voiceIntent(heard, false) === 'ask' ? 'ask' : 'tell'
     switch (intent) {
       case 'pause': this.setControl('paused'); break
@@ -651,6 +702,10 @@ export default class CoCanvas extends TypertRemoteService {
         if (input.mark !== undefined) {
           await this.mark(input.mark)
           await this.send(heard)
+        } else if (this.drafts.length > 0) {
+          // Marks drawn and not yet sent are what the words are about.
+          if (this.control === 'paused') this.setControl('agent')
+          await this.send(heard)
         } else {
           const agent = this.agent ?? this.latestRoot()
           if (agent === undefined) throw new RemoteError('co-canvas/no-agent', 'Start a conversation with the agent first', {})
@@ -663,6 +718,54 @@ export default class CoCanvas extends TypertRemoteService {
         break
     }
     return { heard, did: intent }
+  }
+
+  /**
+   * Keep what the user did during the latest takeover as a routine that can be run again.
+   * @param name - what the user calls it.
+   * @returns the saved routine.
+   * @throws RemoteError when the user did nothing that was recorded.
+   */
+  @Remote
+  async saveRoutine(name: string): Promise<CanvasRoutine> {
+    const steps = routineSteps(this.demo)
+    if (steps.length === 0) throw new RemoteError('co-canvas/no-routine', 'There is nothing to save: take over and do it once first', { id: '' })
+    const routine: CanvasRoutine = { id: randomUUID(), name: name.trim().slice(0, 80) || `Routine ${this.routines.length + 1}`, steps, url: this.demoUrl, at: Date.now() }
+    this.routines = [routine, ...this.routines].slice(0, MAX_ROUTINES)
+    this.demo = []
+    await this.saveSettings()
+    this.changed()
+    return routine
+  }
+
+  /**
+   * Forget a saved routine.
+   * @param id - the routine.
+   */
+  @Remote
+  async deleteRoutine(id: string): Promise<void> {
+    this.routines = this.routines.filter(routine => routine.id !== id)
+    await this.saveSettings()
+    this.changed()
+  }
+
+  /**
+   * Ask the agent to repeat a saved routine.
+   * @param id - the routine.
+   * @throws RemoteError when the routine is not saved or no conversation exists to run it in.
+   */
+  @Remote
+  runRoutine(id: string): void {
+    const routine = this.routines.find(candidate => candidate.id === id)
+    if (routine === undefined) throw new RemoteError('co-canvas/no-routine', 'That routine is no longer saved', { id })
+    const agent = this.agent ?? this.latestRoot()
+    if (agent === undefined) throw new RemoteError('co-canvas/no-agent', 'Start a conversation with the agent first', {})
+    if (this.control !== 'agent') this.setControl('agent')
+    this.brief.noteRequest(`Run the routine "${routine.name}"`)
+    agent.steer(createUserMessage({
+      content: [{ type: 'text', text: routineMessage(routine) }],
+      source: { kind: 'dsh-co-canvas', form: 'notice', summary: boundContextSummary(`Run routine: ${routine.name}`) },
+    }))
   }
 
   /**
@@ -874,26 +977,39 @@ export default class CoCanvas extends TypertRemoteService {
    * @param delayMs - time to bring the screen to mark to the front.
    * @param locale - language of the marker's toolbar, the panel's own.
    * @param defaultQuestion - question asked when the user asks without writing a note, in that language.
+   * @param hold - keep sent marks as drafts instead of delivering them: the user's spoken words follow through `voice` and take them along.
    * @returns what the user chose and how many marks were recorded.
    * @throws RemoteError when the desktop surface is disabled.
    */
   @Remote
-  async markScreen(delayMs: number, locale?: string, defaultQuestion?: string): Promise<ScreenMarkOutcome> {
+  async markScreen(delayMs: number, locale?: string, defaultQuestion?: string, hold?: boolean): Promise<ScreenMarkOutcome> {
     const desktop = this.requireDesktop()
     if (this.screenMarking) return { action: 'cancel', marks: 0 }
     this.screenMarking = true
     try {
       await new Promise(resolve => setTimeout(resolve, Math.min(Math.max(0, delayMs), 10_000)))
       const shot = await desktop.screenshot()
+      const held = this.confirmation?.info
       // The marker is interactive by nature, so it always opens a window, even beside a headless shared browser.
       const result = await markOnScreen(shot, {
         headless: false,
         ...this.config.executablePath === undefined ? {} : { executablePath: this.config.executablePath },
         ...this.config.channel === undefined ? {} : { channel: this.config.channel },
         ...locale === undefined ? {} : { locale },
+        // The frozen screen shows what the tab shows: the action that waits and what the agent pointed out.
+        overlay: {
+          ...held === undefined ? {} : { pending: { text: `${held.tool} ${held.action}`.trim().slice(0, 300), ...held.surface === 'desktop' && held.rect !== undefined ? { rect: held.rect } : {} } },
+          pointers: this.pointers.flatMap(pointer => (pointer.surface === 'desktop' && pointer.rect !== undefined ? [{ text: pointer.text, rect: pointer.rect }] : [])),
+          listening: hold === true,
+        },
       }, AbortSignal.timeout(this.config.askTimeoutMs))
       if (result.action === 'cancel') return { action: 'cancel', marks: 0 }
+      if (result.action === 'allow' || result.action === 'deny') {
+        if (held !== undefined) this.decide(held.id, result.action)
+        return { action: result.action, marks: 0 }
+      }
       for (const input of result.marks) await this.recordDesktop({ ...input, surface: 'desktop' }, shot)
+      if (hold === true && result.action === 'send') return { action: 'hold', marks: result.marks.length }
       if (result.action === 'ask') {
         const notes = result.marks.map(m => m.note ?? '').filter(n => n !== '').join('; ')
         await this.ask(notes === '' ? defaultQuestion ?? '' : notes)
@@ -969,7 +1085,9 @@ export default class CoCanvas extends TypertRemoteService {
   @Remote
   setControl(control: CanvasControl): void {
     if (control === this.control) return
-    if (control === 'agent') this.handback = this.control === 'human' || this.handback === 'human' ? 'human' : 'paused'
+    // A pause the user caused by touching the page is their own operation of it.
+    if (control === 'agent') this.handback = this.control === 'human' || this.handback === 'human' || this.yielded ? 'human' : 'paused'
+    if (control !== 'paused') this.yielded = false
     this.control = control
     this.changed()
   }
@@ -1027,7 +1145,31 @@ export default class CoCanvas extends TypertRemoteService {
       case 'send': await this.send(message.note); return
       case 'did':
         // Reported only while the agent does not hold control, so these are the user's own actions.
-        if (this.control !== 'agent') this.deeds = [...this.deeds, { action: message.action, what: message.what, value: message.value, secret: message.secret }].slice(-MAX_DEEDS)
+        {
+          // The user's own actions: while they hold control or the agent is paused, and also while the
+          // agent is idle, when nothing else could have pressed a key on its page.
+          const idle = this.control === 'agent' && !this.busy && Date.now() > this.actingUntil
+          if (this.control === 'agent' && !idle) return
+          const deed: Deed = { action: message.action, what: message.what, value: message.value, secret: message.secret }
+          this.deeds = [...this.deeds, deed].slice(-MAX_DEEDS)
+          // What follows a delivered demonstration is a new one.
+          if (this.demoDelivered) {
+            this.demo = []
+            this.demoDelivered = false
+          }
+          if (this.demo.length === 0) this.demoUrl = page.url()
+          this.demo = [...this.demo, deed].slice(-MAX_DEEDS)
+          // The agent's next step learns that the screen is no longer as it left it.
+          if (idle) this.handback = 'human'
+          this.changed()
+        }
+        return
+      case 'touch':
+        // The user reached into the agent's browser while it worked: the agent steps aside at once.
+        if (this.config.yieldOnInput && this.control === 'agent' && this.busy && Date.now() > this.actingUntil && this.confirmation === undefined && this.question === undefined) {
+          this.yielded = true
+          this.setControl('paused')
+        }
         return
     }
   }
@@ -1065,12 +1207,22 @@ export default class CoCanvas extends TypertRemoteService {
       confirmation: this.confirmation?.info ?? null,
       plan: this.plan ?? null,
       apps: [...new Set([...this.rememberedApps, ...this.sessionApps])].sort(),
-      pointers: this.pointers,
+      pointers: this.currentPointers(page.url),
+      yielded: this.yielded,
+      demonstration: routineSteps(this.demo),
+      routines: this.routines,
       attention: attentionOf({
         failed: this.failure !== undefined, waiting: this.question !== undefined || this.confirmation !== undefined,
         held: this.control !== 'agent', busy: this.busy,
       }),
     }
+  }
+
+  /** Pointers still true of the page: one drawn on a page the browser has left is withdrawn. */
+  private currentPointers(url: string): CanvasPointer[] {
+    const kept = this.pointers.filter(pointer => pointer.surface === 'desktop' || pointer.url === url)
+    if (kept.length !== this.pointers.length) this.pointers = kept
+    return kept
   }
 
   private changed(): void {
@@ -1295,10 +1447,8 @@ export default class CoCanvas extends TypertRemoteService {
       url = page.url
     } else if (this.desktop !== undefined) {
       frame = await this.desktop.toFrame(await this.desktop.screenshot())
-      const pid = typeof args.pid === 'number' ? args.pid : undefined
-      const windowId = typeof args.window_id === 'number' || typeof args.window_id === 'string' ? String(args.window_id) : undefined
       try {
-        const found = await this.desktop.window(pid, windowId)
+        const found = await this.desktop.aimed(desktopAim(args))
         if (found !== undefined) this.lastWindow = found
         app = found?.app ?? ''
         window = found?.title ?? ''
@@ -1330,6 +1480,13 @@ export default class CoCanvas extends TypertRemoteService {
       }
       this.pauseOnAsk = saved.pauseOnAsk === true
       if (Array.isArray(saved.apps)) this.rememberedApps = new Set(saved.apps.filter((app): app is string => typeof app === 'string'))
+      if (Array.isArray(saved.routines)) {
+        this.routines = saved.routines.flatMap((value): CanvasRoutine[] => {
+          const r = value as Partial<Record<keyof CanvasRoutine, unknown>> | null
+          if (typeof r?.id !== 'string' || typeof r.name !== 'string' || !Array.isArray(r.steps)) return []
+          return [{ id: r.id, name: r.name, steps: r.steps.filter((step): step is string => typeof step === 'string'), url: typeof r.url === 'string' ? r.url : '', at: typeof r.at === 'number' ? r.at : 0 }]
+        }).slice(0, MAX_ROUTINES)
+      }
     } catch (error) {
       // No saved settings yet: the configured defaults apply.
       void error
@@ -1339,7 +1496,7 @@ export default class CoCanvas extends TypertRemoteService {
   private async saveSettings(): Promise<void> {
     await mkdir(this.config.dataDir, { recursive: true })
     const settings: PanelSettings = {
-      ...this.askChoice === undefined ? {} : { askModel: this.askChoice }, pauseOnAsk: this.pauseOnAsk, apps: [...this.rememberedApps].sort(),
+      ...this.askChoice === undefined ? {} : { askModel: this.askChoice }, pauseOnAsk: this.pauseOnAsk, apps: [...this.rememberedApps].sort(), routines: this.routines,
     }
     await writeFile(join(this.config.dataDir, 'settings.json'), JSON.stringify(settings, null, 2))
   }
@@ -1389,7 +1546,7 @@ export default class CoCanvas extends TypertRemoteService {
         if (this.blockedApps.test(app.toLowerCase())) return { kind: 'deny', reason: APP_BLOCKED }
         if (!this.sessionApps.has(app) && !this.rememberedApps.has(app)) {
           if (this.watchers === 0) return { kind: 'deny', reason: `${APP_UNASKED} Application: ${app}.` }
-          const decision = await this.confirm({ kind: 'app', surface, tool, action, app }, exec.signal)
+          const decision = await this.confirm({ kind: 'app', surface, tool, action, ...actionSummary(tool, args), app }, exec.signal)
           if (decision === 'marked') return this.staleDenial()
           if (decision === 'deny') return { kind: 'deny', reason: DECLINED }
           this.sessionApps.add(app)
@@ -1402,22 +1559,54 @@ export default class CoCanvas extends TypertRemoteService {
       }
     }
     const confirms = this.config.confirmRisky === 'always' || (this.config.confirmRisky === 'watched' && this.watchers > 0)
-    if (!confirms || !looksIrreversible(tool, action)) return undefined
-    const target = [args.target, args.selector].find((value): value is string => typeof value === 'string')
-    const rect = surface === 'browser' && target !== undefined ? await this.browser.locate(target) : undefined
-    const decision = await this.confirm({ kind: 'irreversible', surface, tool, action, ...rect === undefined ? {} : { rect } }, exec.signal)
+    if (!confirms) return undefined
+    // The agent's wording of its target may leave out what the element says: "the Plan A card" for a button that reads "Submit order".
+    const label = surface === 'browser' ? await this.targetLabel(args) : ''
+    if (!looksIrreversible(tool, `${action} ${label}`)) return undefined
+    const rect = surface === 'browser' ? await this.locateTarget(args) : await this.desktopTarget(args)
+    const decision = await this.confirm({ kind: 'irreversible', surface, tool, action, ...actionSummary(tool, args, label), ...rect === undefined ? {} : { rect } }, exec.signal)
     if (decision === 'marked') return this.staleDenial()
     return decision === 'deny' ? { kind: 'deny', reason: DECLINED } : undefined
   }
 
-  /** Application of the window a desktop action names, when the runtime can tell. */
+  /** What the element a browser call names says on the page: from the latest snapshot for a reference, from the page for a selector. */
+  private async targetLabel(args: Readonly<Record<string, unknown>>): Promise<string> {
+    const target = [args.target, args.ref, args.selector].find((value): value is string => typeof value === 'string' && value.trim() !== '')
+    if (target === undefined) return ''
+    return this.snapshot?.get(target.trim())?.name ?? await this.browser.label(target)
+  }
+
+  /** Box of the element a browser call names, by selector or by snapshot reference. */
+  private async locateTarget(args: Readonly<Record<string, unknown>>): Promise<CanvasRect | undefined> {
+    const target = [args.target, args.ref, args.selector].find((value): value is string => typeof value === 'string' && value.trim() !== '')
+    return target === undefined ? undefined : this.browser.locate(target, this.snapshot?.get(target.trim()))
+  }
+
+  /** Box around the point a desktop action names, in screen points. */
+  private async desktopTarget(args: Readonly<Record<string, unknown>>): Promise<CanvasRect | undefined> {
+    const aim = desktopAim(args)
+    if (this.desktop === undefined || aim.point === undefined) return undefined
+    const box = (x: number, y: number): CanvasRect => ({ x: x - POINT_BOX, y: y - POINT_BOX, width: POINT_BOX * 2, height: POINT_BOX * 2 })
+    if (aim.screen) return box(aim.point.x, aim.point.y)
+    try {
+      // The point is relative to the window the action names.
+      const window = await this.desktop.aimed(aim)
+      return window === undefined ? undefined : box(window.bounds.x + aim.point.x, window.bounds.y + aim.point.y)
+    } catch (error: unknown) {
+      // The runtime cannot list windows: the action is shown without a box.
+      void error
+      return undefined
+    }
+  }
+
+  /**
+   * Application of the window a desktop action would land in, when the runtime can tell: the window it
+   * names, the one under its point on the screen, or the frontmost one for a keystroke at the desktop.
+   */
   private async windowApp(args: Readonly<Record<string, unknown>>): Promise<string | undefined> {
     if (this.desktop === undefined) return undefined
-    const pid = typeof args.pid === 'number' ? args.pid : undefined
-    const windowId = typeof args.window_id === 'number' || typeof args.window_id === 'string' ? String(args.window_id) : undefined
-    if (pid === undefined && windowId === undefined) return undefined
     try {
-      return (await this.desktop.window(pid, windowId))?.app
+      return (await this.desktop.aimed(desktopAim(args)))?.app
     } catch (error: unknown) {
       // The runtime cannot list windows: the action names no application and is not asked about.
       void error
@@ -1461,12 +1650,13 @@ export default class CoCanvas extends TypertRemoteService {
     const [x1, y1, x2, y2] = region ?? []
     const rect = x1 !== undefined && y1 !== undefined && x2 !== undefined && y2 !== undefined
       ? { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) }
-      : surface === 'browser' && target !== undefined ? await this.browser.locate(target) : undefined
-    const pointer: CanvasPointer = { id: randomUUID(), surface, text: text.trim().slice(0, 300), ...rect === undefined ? {} : { rect } }
+      : surface === 'browser' && target !== undefined ? await this.browser.locate(target, this.snapshot?.get(target.trim())) : undefined
+    const url = surface === 'browser' ? (await this.browser.describe()).url : ''
+    const pointer: CanvasPointer = { id: randomUUID(), surface, text: text.trim().slice(0, 300), url, ...rect === undefined ? {} : { rect } }
     this.pointers = [...this.pointers, pointer].slice(-MAX_POINTERS)
     this.changed()
     return rect === undefined
-      ? 'The user sees your note beside the live view, but the place could not be located, so nothing is drawn on it. Name the element by a CSS selector or give a region.'
+      ? 'The user sees your note beside the live view, but the place could not be located, so nothing is drawn on it. Name the element by a reference from the latest snapshot, by a CSS selector, or give a region.'
       : 'The user sees a box there with your note beside the live view.'
   }
 
@@ -1494,6 +1684,7 @@ export default class CoCanvas extends TypertRemoteService {
 
   private takePending(): { pending: PendingMark[]; handback: CanvasControl | undefined; demonstration: string[] } | undefined {
     if (this.pending.length === 0 && this.handback === undefined) return undefined
+    if (this.deeds.length > 0) this.demoDelivered = true
     const taken = { pending: this.pending.splice(0), handback: this.handback, demonstration: demonstrationLines(this.deeds.splice(0), MAX_DEEDS) }
     this.handback = undefined
     this.changed()
