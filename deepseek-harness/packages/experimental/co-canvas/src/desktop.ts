@@ -288,6 +288,17 @@ export class SharedDesktop {
   }
 
   /**
+   * Read where the pointer is.
+   * @returns the position in screen points, or undefined when the runtime cannot tell.
+   */
+  async cursor(): Promise<{ x: number; y: number } | undefined> {
+    const driver = await this.open()
+    const result = await driver.callTool('get_cursor_position', '{}')
+    const { x, y } = JSON.parse(result.structuredJson ?? '{}') as { x?: unknown; y?: unknown }
+    return result.isError || typeof x !== 'number' || typeof y !== 'number' ? undefined : { x, y }
+  }
+
+  /**
    * Stream JPEG frames of the primary display.
    * @param signal - observation lifetime.
    * @returns frames sized in screen points, one per interval while read.

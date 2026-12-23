@@ -139,10 +139,74 @@ export function actionSummary(tool: string, args: Readonly<Record<string, unknow
     for (const key of keys) {
       const value = args[key]
       const text = typeof value === 'string' ? value : Array.isArray(value) ? value.filter(item => typeof item === 'string').join(', ') : ''
-      if (text.trim() !== '') return { verb, object: verb === 'click' ? named(text.trim().slice(0, 80)) : text.trim().slice(0, 80) }
+      // Text with no field named is what is written, not where: "type “Pen”", not "type into “Pen”".
+      const written = verb === 'type' && (key === 'text' || key === 'value')
+      if (text.trim() !== '') return { verb: written ? 'write' : verb, object: verb === 'click' ? named(text.trim().slice(0, 80)) : text.trim().replace(/\s+/gu, ' ').slice(0, 80) }
     }
     if (label !== '') return { verb, object: label }
     break
   }
   return { verb: 'other', object: tool.replace(/_/gu, ' ') }
+}
+
+/** Model-facing reason for a shell command that would operate the user's screen. */
+export const SHELL_INPUT = 'This command was not run: it would move the pointer, press keys or rearrange windows on the user\'s screen from the shell, '
+  + 'where they can neither see what it is aimed at nor stop it. Operate the desktop with the desktop tools, which the user watches; '
+  + 'where one of them reports success and the screen does not change, use desktop_input if you have it; if the desktop tools cannot reach the target at all, tell the user what is blocked instead of looking for another way in.'
+
+/** Programs whose only purpose is to synthesize input, on any platform. */
+const INPUT_PROGRAMS = /(^|[\s;&|(`$/\\])(ydotool|dotool|wtype|xte|xvkbd|xmacroplay|cliclick|nircmd|autohotkey|sendkeys)(\.exe)?(?=$|[\s;&|)'"`])/iu
+/** `xdotool` reads as well as acts; only these of its commands change anything. */
+const XDOTOOL_ACTS = /\bxdotool\b[^\n;&|]*?\b(key|keydown|keyup|type|click|mousemove|mousemove_relative|mousedown|mouseup|windowactivate|windowfocus|windowraise|windowclose|windowkill|windowquit|windowminimize|windowmove|windowsize|windowmap|windowunmap|windowreparent|set_window|set_desktop|behave|exec)\b/iu
+/** Window managers' command lines can close, move and activate windows. */
+const WMCTRL_ACTS = /\bwmctrl\b[^\n;&|]*?\s-(c|a|R|r|b|e|s|k|t)\b/u
+/** Scripting hosts that send keystrokes or clicks: AppleScript's System Events, PowerShell's SendKeys, Python input libraries. */
+const SCRIPTED_INPUT = /System Events|\bkeystroke\b|\bkey code\b|SendKeys|SendInput|mouse_event|keybd_event|\bpyautogui\b|\bpynput\b|\bxtest\b|uinput/iu
+
+/**
+ * Whether a shell command would operate the user's screen: synthesize mouse or keyboard input, or
+ * close, move or activate windows. Commands that only read the screen's state are not counted.
+ * @param args - the shell tool call's arguments; every string in them is read.
+ * @returns true when the command should go through the desktop tools instead.
+ */
+export function drivesScreen(args: unknown): boolean {
+  const texts: string[] = []
+  const collect = (value: unknown, depth: number): void => {
+    if (typeof value === 'string') texts.push(value)
+    else if (depth < 3 && typeof value === 'object' && value !== null) for (const item of Object.values(value)) collect(item, depth + 1)
+  }
+  collect(args, 0)
+  const command = texts.join('\n')
+  return INPUT_PROGRAMS.test(command) || XDOTOOL_ACTS.test(command) || WMCTRL_ACTS.test(command) || SCRIPTED_INPUT.test(command)
+}
+
+/**
+ * The form of an application's name used to tell two spellings of it apart: `libreoffice-calc` and
+ * `LibreOffice Calc` are one application.
+ * @param app - the name as a call or a window gives it.
+ * @returns lower-case letters and digits only.
+ */
+export function appKey(app: string): string {
+  return app.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+}
+
+/** Model-facing reason for a desktop action aimed at the window that shows the co-canvas tab. */
+export const OWN_WINDOW = 'This action was not run: it is aimed at the window through which the user watches and answers you, which you may not operate. '
+  + 'If you meant to type into an application, click inside that application first.'
+
+/**
+ * Default pattern of applications that only react to real input: they ignore text and keys a
+ * computer-use runtime delivers to their window while it reports success, and stall while their
+ * accessibility tree is read. Matched against the application's name in lower case.
+ */
+export const REAL_INPUT_APPS = '^(libreoffice|soffice|openoffice)'
+
+/**
+ * Model-facing reason for a call that such an application would ignore or stall on.
+ * @param app - the application's name.
+ * @returns the reason.
+ */
+export function realInputOnly(app: string): string {
+  return `This call was not made: ${app} ignores this kind of input while the tool reports success, and can stop responding while its accessibility tree is read. `
+    + 'Look at it with a screenshot or zoom_screen, and click, type and press keys in it with desktop_input.'
 }

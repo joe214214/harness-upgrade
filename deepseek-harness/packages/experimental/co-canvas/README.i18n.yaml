@@ -48,20 +48,23 @@
   en: df704b2c095eca81
   zh: db04c26ea5ac0405
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/decisions-the-user-makes:
-  en: a8e2466bdb591978
-  zh: a567ad2dfc3a408b
+  en: 96b3e092e7a30704
+  zh: fccaac795f922152
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/speaking-showing-and-being-shown:
-  en: bce5466befa2e1d5
-  zh: b82a82341d0e231c
+  en: 352226550fd92e8f
+  zh: f729898cd010c60e
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/hands-free-the-floating-window-and-routines:
   en: 9c15755343f7f6f0
   zh: 5188d27d30ea9acf
+/deepseek-ai-dsh-co-canvas/understand-the-implementation/real-input-and-applications-that-need-it:
+  en: 7013ad6b0be835a4
+  zh: 3122273e6ff67c70
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/subagents:
   en: e32b94242495ce43
   zh: 461a93e04919e4fd
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/source-map:
-  en: a47bf03d533b30b8
-  zh: b377053f5b167ece
+  en: b69cde3ab6531249
+  zh: 5b4c13d3100e5d29
 /deepseek-ai-dsh-co-canvas/further-exploration:
   en: ac3c50ab35940b21
   zh: 9ef1a832b78b46f4
@@ -87,8 +90,8 @@
   en: e4c7376d4f29dbd5
   zh: 6b7a9eaf69c9ea53
 /deepseek-ai-dsh-co-canvas/model-experience/tool-schema/what-the-model-sees:
-  en: fa57483a43da2b98
-  zh: 503039c5d7c44e66
+  en: f42e197d0fb2da90
+  zh: 7c55b08670030783
 /deepseek-ai-dsh-co-canvas/model-experience/tool-schema/token-effect:
   en: 97cce067584eadff
   zh: a16550a49fe07f17
@@ -122,6 +125,15 @@
 /deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/what-the-model-sees/verbatim-unasked-application:
   en: ef95fae206283533
   zh: 0a04d07d779b571b
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/what-the-model-sees/verbatim-shell-refusal:
+  en: 4f1c4e3840a23bd5
+  zh: 741517cba82f3f34
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/what-the-model-sees/verbatim-own-window-refusal:
+  en: 193af62eb971191c
+  zh: 960e2d558060a2aa
+/deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/what-the-model-sees/example-real-input-refusal:
+  en: 93b326572dce10d4
+  zh: 9a5206b7bcc8d796
 /deepseek-ai-dsh-co-canvas/model-experience/held-and-declined-actions/what-the-model-sees/example-plan-change:
   en: 517f31616aee685c
   zh: 50bb6624c193e8e3
@@ -210,8 +222,8 @@
   en: aa6384b12232a60a
   zh: e0d55000e3173f3e
 /deepseek-ai-dsh-co-canvas/known-limitations-and-deferred-work:
-  en: ce80cca41451a8d6
-  zh: 62e07c52e6707faf
+  en: 48e60ce8381b3c9d
+  zh: 24a77a8c3a16793f
 /deepseek-ai-dsh-co-canvas/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 9c6918ce849f6c93

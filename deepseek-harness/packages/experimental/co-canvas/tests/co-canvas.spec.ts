@@ -28,9 +28,10 @@ import { chromium } from 'playwright-core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import sharp from 'sharp'
 import CoCanvas, {
-  APP_BLOCKED, APP_UNASKED, DECLINED, REWOUND, SIDE_SYSTEM, SharedBrowser, SharedDesktop, actionApp, desktopAim, attentionOf, demonstrationLines, describeTarget, marksMessage,
-  actionSummary, mergePlan, newPlan, parseSnapshot, routineMessage, routineNamed, voiceIntent,
+  APP_BLOCKED, APP_UNASKED, DECLINED, OWN_WINDOW, REWOUND, SHELL_INPUT, desktopInputTool, realInputOnly, screenInputArgs, SIDE_SYSTEM, SharedBrowser, SharedDesktop, actionApp, appKey, desktopAim, drivesScreen, attentionOf, demonstrationLines, describeTarget, marksMessage,
+  InputDigest, Xi2Reader, actionSummary, mergePlan, newPlan, parseKeymap, parseSnapshot, routineMessage, routineNamed, voiceIntent,
 } from '../src/index.ts'
+import type { ScreenInput } from '../src/index.ts'
 import type { CanvasFrame, CanvasMark, CanvasState, MarkInput } from '../src/types.ts'
 import type { Page } from 'playwright-core'
 
@@ -152,6 +153,7 @@ describe('snapshot references', () => {
     expect(actionSummary('browser_click', { target: 'e5' }, 'Delete account')).toEqual({ verb: 'click', object: 'Delete account' })
     expect(actionSummary('browser_type', { element: 'Card number', text: '4242', target: 'e9' })).toEqual({ verb: 'type', object: 'Card number' })
     expect(actionSummary('browser_press_key', { key: 'Enter' })).toEqual({ verb: 'press', object: 'Enter' })
+    expect(actionSummary('desktop_type', { action: 'type', text: 'the cat sat\na cat ran' })).toEqual({ verb: 'write', object: 'the cat sat a cat ran' })
     expect(actionSummary('browser_select_option', { element: 'Country', values: ['Canada'] })).toEqual({ verb: 'choose', object: 'Canada' })
     expect(actionSummary('launch_app', { app: 'Mail' })).toEqual({ verb: 'launch', object: 'Mail' })
     expect(actionSummary('click', { pid: 12, x: 4, y: 5 })).toEqual({ verb: 'other', object: 'click' })
@@ -168,6 +170,40 @@ describe('snapshot references', () => {
     expect(text).toContain('starting at https://x.test/')
     expect(text).toContain('1. clicked link "Reports"')
     expect(text).toContain('let the user fill it in')
+  })
+})
+
+describe('the user\'s own desktop input', () => {
+  const keymap = parseKeymap(['keycode  37 = Control_L NoSymbol Control_L', 'keycode  38 = a A a A', 'keycode  39 = s S s S', 'keycode  50 = Shift_L NoSymbol Shift_L',
+    'keycode  36 = Return NoSymbol Return', 'keycode  22 = BackSpace BackSpace', 'keycode  64 = Alt_L Meta_L', 'keycode  67 = F1 F1'].join('\n'))
+
+  it('reads raw presses out of the X input listing, whatever the pieces it arrives in', () => {
+    const reader = new Xi2Reader()
+    const listing = ['EVENT type 15 (RawButtonPress)', '    device: 2 (4)', '    detail: 1', '    flags: ', '', 'EVENT type 16 (RawButtonRelease)', '    detail: 1', '',
+      'EVENT type 13 (RawKeyPress)', '    device: 3 (5)', '    detail: 38', '', 'EVENT type 2 (KeyPress)', '    detail: 38', '    root: 700.00/400.00', '',
+      'EVENT type 14 (RawKeyRelease)', '    detail: 38', ''].join('\n')
+    const events = [...reader.feed(listing.slice(0, 41)), ...reader.feed(listing.slice(41, 160)), ...reader.feed(listing.slice(160))]
+    expect(events).toEqual([{ kind: 'button', button: 1 }, { kind: 'key', code: 38, down: true }, { kind: 'key', code: 38, down: false }])
+  })
+
+  it('counts typed characters without keeping them, and names clicks, shortcuts and keys that are not text', () => {
+    const digest = new InputDigest(keymap)
+    const key = (code: number, down = true) => digest.feed({ kind: 'key', code, down })
+    const press = (code: number) => [...key(code), ...key(code, false)]
+    // "aS", one correction, then Enter: two characters were typed, and which ones is not known here.
+    expect([...press(38), ...key(50), ...press(39), ...key(50, false), ...press(38), ...press(22)]).toEqual([])
+    expect(press(36)).toEqual([{ kind: 'typed', count: 2 }, { kind: 'key', key: 'Return' }])
+    // Ctrl+S is a command, so it is named; Shift alone changes nothing.
+    expect([...key(37), ...key(50), ...press(39), ...key(50, false), ...key(37, false)]).toEqual([{ kind: 'key', key: 'ctrl+s' }])
+    expect([...key(64), ...key(37), ...press(67), ...key(37, false), ...key(64, false)]).toEqual([{ kind: 'key', key: 'alt+ctrl+F1' }])
+    press(38)
+    expect(digest.feed({ kind: 'button', button: 3 })).toEqual([{ kind: 'typed', count: 1 }, { kind: 'click', button: 3 }])
+    // A turn of the wheel is one scroll, however many notches.
+    expect([4, 4, 5, 4].flatMap(button => digest.feed({ kind: 'button', button }))).toEqual([{ kind: 'scroll' }])
+    expect(digest.flush()).toEqual([])
+    // An unknown key is counted as a character.
+    digest.feed({ kind: 'key', code: 999, down: true })
+    expect(digest.flush()).toEqual([{ kind: 'typed', count: 1 }])
   })
 })
 
@@ -758,6 +794,147 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     expect(reason(await again)).toBe(`Error: ${DECLINED}`)
   }, 60_000)
 
+  it('refuses shell commands that would operate the screen, lets ones that only read it through, and asks before ending an application', async () => {
+    for (const command of [
+      "xdotool mousemove 878 190 click 1; sleep 0.3; xdotool type --clearmodifiers --delay 60 'Item'",
+      'xdotool key --clearmodifiers alt+f', 'wid=$(xdotool search --name Calc | head -1); xdotool windowactivate "$wid"', 'DISPLAY=:0 ydotool type hello',
+      'wmctrl -c "Untitled 1"', `osascript -e 'tell application "System Events" to keystroke "s" using command down'`,
+      'powershell -c "[System.Windows.Forms.SendKeys]::SendWait(\'{ENTER}\')"', 'python3 -c "import pyautogui; pyautogui.click(10, 10)"', '/usr/bin/cliclick c:100,200',
+    ]) expect(drivesScreen({ command }), command).toBe(true)
+    for (const command of [
+      "xdotool search --name 'LibreOffice Calc' getwindowname %@ getwindowgeometry %@ getmouselocation", 'xdotool getactivewindow', 'wmctrl -lpGx', 'ps aux | grep soffice',
+      'grep -rn "keyboard" src/', 'cat notes/type-checking.md', 'npm run click-test',
+    ]) expect(drivesScreen({ command }), command).toBe(false)
+    expect(appKey('libreoffice-calc')).toBe(appKey('LibreOffice Calc'))
+    expect(appKey('Soffice')).not.toBe(appKey('LibreOffice Calc'))
+    const { ctx, canvas, clicks, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const tool = (name: string) => defineTool({
+      name, description: `test ${name}`, parameters: {},
+      output: { schema: { type: 'object', additionalProperties: false, properties: {} }, render: () => [{ type: 'text', text: name }] },
+      execute: () => { clicks.push(Date.now()); return Promise.resolve({}) },
+    })
+    ctx.tools.register(tool('bash'))
+    ctx.tools.register(tool('cua_driver_native__kill_app'))
+    ctx.tools.register(tool('cua_driver_native__launch_app'))
+    expect(reason(await call('bash', { command: 'xdotool type hello', description: 'Type into the active cell' }, agent))).toBe(`Error: ${SHELL_INPUT}`)
+    // A subagent is held to the same rule.
+    const { agent: child } = steeredAgent(ctx, 'sess-child', 'subagent')
+    expect(reason(await call('bash', { command: 'xdotool key Return' }, child))).toBe(`Error: ${SHELL_INPUT}`)
+    expect((await call('bash', { command: 'xdotool getactivewindow getwindowname' }, agent)).isError).toBe(false)
+    expect(clicks).toHaveLength(1)
+    // One application under two spellings is asked about once; ending it is asked about every time.
+    const state = watch(canvas)
+    await until(() => state())
+    const launching = call('cua_driver_native__launch_app', { app: 'LibreOffice Calc' }, agent)
+    const first = await until(() => state()?.confirmation)
+    expect(first).toMatchObject({ kind: 'app', app: 'LibreOffice Calc' })
+    canvas.decide(first.id, 'allow')
+    await launching
+    await until(() => state()?.confirmation === null)
+    const ending = call('cua_driver_native__kill_app', { app: 'libreoffice-calc' }, agent)
+    const held = await until(() => state()?.confirmation)
+    expect(held).toMatchObject({ kind: 'irreversible', verb: 'close', object: 'libreoffice-calc' })
+    canvas.decide(held.id, 'deny')
+    expect(reason(await ending)).toBe(`Error: ${DECLINED}`)
+    expect(clicks).toHaveLength(2)
+  }, 60_000)
+
+  it('sends real input to the desktop under the same checks as any desktop action', async () => {
+    expect(screenInputArgs({ action: 'click', x: 10.4, y: 20.6 })).toEqual(['mousemove', '10', '21', 'click', '1'])
+    expect(screenInputArgs({ action: 'type', text: '--version\tx\n' })).toEqual(['type', '--clearmodifiers', '--delay', '12', '--', '--version\tx\n'])
+    expect(screenInputArgs({ action: 'key', key: 'ctrl+s Return' })).toEqual(['key', '--clearmodifiers', '--delay', '40', '--', 'ctrl+s', 'Return'])
+    expect(screenInputArgs({ action: 'scroll', x: 1, y: 2, amount: -3 })).toEqual(['mousemove', '1', '2', 'click', '--repeat', '3', '--delay', '20', '4'])
+    // A key is a name, never a command line.
+    expect(() => screenInputArgs({ action: 'key', key: 'a; rm -rf ~' })).toThrow()
+    expect(() => screenInputArgs({ action: 'key', key: '--window 5 Return' })).toThrow()
+    const { ctx, canvas, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const windows = [
+      { app_name: 'XTerm', title: 'bash', pid: 40, window_id: 1, z_index: 1, bounds: { x: 100, y: 100, width: 200, height: 200 } },
+      { app_name: 'libreoffice-calc', title: 'Untitled 1 — LibreOffice Calc', pid: 41, window_id: 2, z_index: 5, bounds: { x: 500, y: 100, width: 200, height: 200 } },
+    ]
+    ;(canvas as unknown as { desktop: SharedDesktop }).desktop = new SharedDesktop({
+      frameIntervalMs: 1000, frameQuality: 60, maxFrameEdge: 800,
+      openDriver: () => Promise.resolve({
+        callTool: () => Promise.resolve({ text: '', images: [], structuredJson: JSON.stringify({ windows }), isError: false }),
+        shutdown: () => Promise.resolve(),
+      }),
+    })
+    const sent: ScreenInput[] = []
+    ctx.tools.register(desktopInputTool((input) => { sent.push(input); return Promise.resolve() }))
+    // A real click that would land on a terminal is refused like any other.
+    expect(reason(await call('desktop_input', { action: 'click', x: 150, y: 150 }, agent))).toBe(`Error: ${APP_BLOCKED}`)
+    // Nobody is watching: the spreadsheet was never allowed, and the refusal names it.
+    expect(reason(await call('desktop_input', { action: 'type', text: 'Item\tQty' }, agent))).toBe(`Error: ${APP_UNASKED} Application: libreoffice-calc.`)
+    expect(sent).toEqual([])
+    const state = watch(canvas)
+    await until(() => state())
+    const clicking = call('desktop_input', { action: 'click', x: 550, y: 150 }, agent)
+    const app = await until(() => state()?.confirmation)
+    expect(app).toMatchObject({ kind: 'app', app: 'libreoffice-calc', rect: { x: 528, y: 128, width: 44, height: 44 } })
+    canvas.decide(app.id, 'allow')
+    expect(reason(await clicking)).toContain('Sent.')
+    await until(() => state()?.confirmation === null)
+    // Text without a line break is typed at once; with one it presses Enter, so the user is asked first.
+    expect((await call('desktop_input', { action: 'type', text: 'Item\tQty\tPrice' }, agent)).isError).toBe(false)
+    const entering = call('desktop_input', { action: 'type', text: 'Pen\t3\n' }, agent)
+    const held = await until(() => state()?.confirmation)
+    expect(held).toMatchObject({ kind: 'irreversible', tool: 'desktop_type', verb: 'write', object: 'Pen 3' })
+    canvas.decide(held.id, 'deny')
+    expect(reason(await entering)).toBe(`Error: ${DECLINED}`)
+    expect(sent).toEqual([{ action: 'click', x: 550, y: 150 }, { action: 'type', text: 'Item\tQty\tPrice' }])
+    // Once Enter is allowed in an application, the rest of the request's rows and Return presses there are not asked about.
+    await until(() => state()?.confirmation === null)
+    const again = call('desktop_input', { action: 'type', text: 'Pen\t3\n' }, agent)
+    const second = await until(() => state()?.confirmation)
+    canvas.decide(second.id, 'allow')
+    await again
+    await until(() => state()?.confirmation === null)
+    expect((await call('desktop_input', { action: 'type', text: 'Book\t2\n' }, agent)).isError).toBe(false)
+    expect((await call('desktop_input', { action: 'key', key: 'Return' }, agent)).isError).toBe(false)
+    sent.splice(2)
+    expect(reason(await call('desktop_input', { action: 'drag', x: 550, y: 150 }, agent))).toContain('drag needs to_x and to_y')
+    // LibreOffice ignores the runtime's typing and stalls while its tree is read: where real input is on offer,
+    // those calls are refused with a pointer to it, and a screenshot of the window is still allowed.
+    for (const name of ['cua_driver_native__type_text', 'cua_driver_native__get_window_state']) {
+      ctx.tools.register(defineTool({
+        name, description: `test ${name}`, parameters: {},
+        output: { schema: { type: 'object', additionalProperties: false, properties: {} }, render: () => [{ type: 'text', text: name }] },
+        execute: () => Promise.resolve({}),
+      }))
+    }
+    const calc = { pid: 41, window_id: 2 }
+    expect((await call('cua_driver_native__get_window_state', calc, agent)).isError).toBe(false)
+    ;(canvas as unknown as { realInputOffered: boolean }).realInputOffered = true
+    expect(reason(await call('cua_driver_native__type_text', { ...calc, text: 'Pen' }, agent))).toBe(`Error: ${realInputOnly('libreoffice-calc')}`)
+    expect(reason(await call('cua_driver_native__get_window_state', calc, agent))).toBe(`Error: ${realInputOnly('libreoffice-calc')}`)
+    expect((await call('cua_driver_native__get_window_state', { ...calc, include_accessibility_tree: false }, agent)).isError).toBe(false)
+    windows.push({ app_name: 'Gedit', title: 'notes.txt - gedit', pid: 43, window_id: 4, z_index: 2, bounds: { x: 800, y: 0, width: 100, height: 100 } })
+    expect((await call('cua_driver_native__get_window_state', { pid: 43, window_id: 4 }, agent)).isError).toBe(false)
+    // The window that shows this tab comes to the front, as when the user answers a confirmation in it.
+    windows.push({ app_name: 'Google-chrome', title: 'Enter Calc data - Google Chrome', pid: 42, window_id: 3, z_index: 9, bounds: { x: 0, y: 300, width: 400, height: 300 } })
+    canvas.present('Enter Calc data')
+    // The agent may not click in it: that is where the user allows and declines.
+    expect(reason(await call('desktop_input', { action: 'click', x: 50, y: 350 }, agent))).toBe(`Error: ${OWN_WINDOW}`)
+    expect(reason(await call('cua_driver_native__click', { scope: 'desktop', target: { kind: 'desktop', display_id: 'primary' }, x: 50, y: 350 }, agent))).toBe(`Error: ${OWN_WINDOW}`)
+    // Real typing is given back to the window the agent last clicked, whatever is in front by now.
+    const inner = canvas as unknown as { screenInput: (input: ScreenInput, focus: (id: string) => Promise<void>, send: (input: ScreenInput) => Promise<void>) => Promise<void>; inputWindow: unknown }
+    const focused: string[] = []
+    const focus = (id: string): Promise<void> => { focused.push(id); return Promise.resolve() }
+    const send = (input: ScreenInput): Promise<void> => { sent.push(input); return Promise.resolve() }
+    // With no window clicked yet, typing while this tab has the keyboard goes nowhere.
+    await expect(inner.screenInput({ action: 'type', text: 'x' }, focus, send)).rejects.toThrow('the keyboard is in the window that shows this conversation')
+    expect(reason(await call('desktop_input', { action: 'key', key: 'ctrl+s' }, agent))).toBe(`Error: ${OWN_WINDOW}`)
+    await inner.screenInput({ action: 'click', x: 550, y: 150 }, focus, send)
+    await inner.screenInput({ action: 'type', text: 'Pen' }, focus, send)
+    expect(focused).toEqual(['2'])
+    expect(sent.slice(-2)).toEqual([{ action: 'click', x: 550, y: 150 }, { action: 'type', text: 'Pen' }])
+    // And it is judged as an action on that window's application, which the user allowed above.
+    // The words typed are content: "Book" and "order" in a cell hold nothing up.
+    expect((await call('desktop_input', { action: 'type', text: 'Book order' }, agent)).isError).toBe(false)
+  }, 60_000)
+
   it('applies application access to an action aimed at screen coordinates or at the desktop as a whole', async () => {
     expect(desktopAim({ pid: 12, window_id: 7, x: 3, y: 4 })).toEqual({ pid: 12, windowId: '7', point: { x: 3, y: 4 }, screen: false })
     expect(desktopAim({ target: { kind: 'window', pid: 12, window_id: 7 } })).toEqual({ pid: 12, windowId: '7', screen: false })
@@ -801,6 +978,58 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     // A click on the bare desktop, where no window is, names no application.
     expect((await call('cua_driver_native__click', { ...onScreen, x: 900, y: 600 }, agent)).isError).toBe(false)
     expect(clicks).toHaveLength(2)
+  }, 60_000)
+
+  it('tells the agent what the user did on the desktop during a takeover: where they clicked, which keys, how much they typed, with a screenshot of each click', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    await call('read', {}, agent)
+    const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    const windows = [
+      { app_name: 'soffice', title: 'Untitled 1 — LibreOffice Calc', pid: 41, window_id: 2, z_index: 5, bounds: { x: 100, y: 50, width: 600, height: 500 } },
+      { app_name: 'Google-chrome', title: 'Submit Plan A order - Google Chrome', pid: 42, window_id: 3, z_index: 1, bounds: { x: 0, y: 0, width: 90, height: 40 } },
+    ]
+    let cursor = { x: 300, y: 250 }
+    const desktop = new SharedDesktop({
+      frameIntervalMs: 1000, frameQuality: 60, maxFrameEdge: 800,
+      openDriver: () => Promise.resolve({
+        callTool: (name: string) => Promise.resolve(name === 'get_cursor_position'
+          ? { text: '', images: [], structuredJson: JSON.stringify(cursor), isError: false }
+          : name === 'get_desktop_state'
+            ? { text: '', images: [{ mimeType: 'image/png', dataBase64: png.toString('base64') }], structuredJson: JSON.stringify({ screen_width: 800, screen_height: 600 }), isError: false }
+            : { text: '', images: [], structuredJson: JSON.stringify({ windows }), isError: false }),
+        shutdown: () => Promise.resolve(),
+      }),
+    })
+    const inner = canvas as unknown as { desktop: SharedDesktop; queueDesktopAct: (act: unknown) => void; deedQueue: Promise<void>; deedShots: unknown[] }
+    inner.desktop = desktop
+    canvas.present('Submit Plan A order')
+    // Nothing is noted while the agent holds control.
+    inner.queueDesktopAct({ kind: 'click', button: 1 })
+    await inner.deedQueue
+    canvas.setControl('human')
+    inner.queueDesktopAct({ kind: 'click', button: 1 })
+    inner.queueDesktopAct({ kind: 'typed', count: 7 })
+    inner.queueDesktopAct({ kind: 'key', key: 'Return' })
+    inner.queueDesktopAct({ kind: 'key', key: 'ctrl+b' })
+    await inner.deedQueue
+    // A click in the window that shows this tab, such as on Hand back, is not part of the demonstration.
+    cursor = { x: 20, y: 20 }
+    inner.queueDesktopAct({ kind: 'click', button: 1 })
+    await inner.deedQueue
+    const shown = await settled(canvas, s => s.demonstration.length === 4)
+    expect(shown.demonstration).toEqual([
+      'clicked window "Untitled 1 — LibreOffice Calc" (soffice) at 200, 200 from its top-left corner',
+      'typed 7 characters in window "Untitled 1 — LibreOffice Calc" (soffice) (the text itself is not recorded: read it from the screen)',
+      'pressed Return in window "Untitled 1 — LibreOffice Calc" (soffice)',
+      'pressed ctrl+b in window "Untitled 1 — LibreOffice Calc" (soffice)',
+    ])
+    expect(inner.deedShots).toHaveLength(1)
+    canvas.setControl('agent')
+    const refused = reason(await call('cua_driver_native__click', { scope: 'desktop', target: { kind: 'desktop', display_id: 'primary' }, x: 700, y: 590 }, agent))
+    expect(refused).toContain('1. clicked window "Untitled 1 — LibreOffice Calc" (soffice) at 200, 200 from its top-left corner')
+    expect(refused).toContain('Screenshots of the last place they clicked on the desktop follow in order, the point drawn in red.')
+    expect(inner.deedShots).toHaveLength(0)
   }, 60_000)
 
   it('shows the agent\'s plan, tells it what the user struck out, and keeps the strike when the plan is shared again', async () => {

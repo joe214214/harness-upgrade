@@ -60,7 +60,7 @@ const shapeOf = (shape: MarkShape, start: Point, end: Point): MarkShape => (Math
 export function CanvasBody({
   t, useCanvas, useFrame, useDesktopFrame, mark, removeMark, setControl, input, answer, markScreen,
   send, ask, askModels, setAskModel, setPauseOnAsk, editGoal, stepFrame, rewind, decide, revokeApp, editPlan, voice: sendVoice, dismissPointer,
-  saveRoutine, deleteRoutine, runRoutine,
+  saveRoutine, deleteRoutine, runRoutine, present,
 }: PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'coCanvas'> & InjectFace<CanvasInjected>): ReactNode {
   const state = useCanvas(s => s)
   const [view, setView] = useState<CanvasSurface>('desktop')
@@ -105,6 +105,18 @@ export function CanvasBody({
     action.catch((error: unknown) => { setNotice(error instanceof Error ? error.message : String(error)) })
   }
   const locale = (): string => document.documentElement.lang || navigator.language
+  // The Host learns this window's title, which follows the conversation's, so clicks in it are not taken for a demonstration.
+  useEffect(() => {
+    let told = ''
+    const tell = (): void => {
+      if (document.title === told) return
+      told = document.title
+      present(told).catch(() => undefined)
+    }
+    tell()
+    const timer = setInterval(tell, 3000)
+    return () => { clearInterval(timer) }
+  }, [present])
   // Freeze the screen for marking while the microphone records: the marks wait for the words and go with them.
   const pointAndTalk = (): void => {
     void voice.around(async () => (await markScreen(POINT_TALK_DELAY_MS, locale(), t('ask.default'), true)).action === 'hold')
@@ -221,6 +233,7 @@ export function CanvasBody({
     {voice.talk === 'idle' && voice.heard !== null && <div className={css.heard} role="status">{voice.heard}</div>}
     {voice.talk === 'idle' && voice.heard === null && voice.handsFree && <div className={css.heard} role="status" data-live>{t('handsFree.on')}</div>}
     <div className={css.status} data-control={control}>{controlText}{where}</div>
+    {human && desktop && <div className={css.confirmHint}>{t('control.recorded')}</div>}
     {notice !== null && <div className={css.status} role="alert">{notice}</div>}
     {state?.yielded === true && <div className={css.yield} role="status">
       <span className={css.confirmText}><strong>{t('yielded.title')}</strong><span className={css.confirmHint}>{t('yielded.hint')}</span></span>

@@ -47,7 +47,8 @@ export function voiceMessage(text: string): string {
 
 /** One thing the user did on the page while they held control or the agent was paused. */
 export interface Deed {
-  readonly action: 'click' | 'fill' | 'key'
+  /** `type`: characters typed on the desktop, counted and not read. `switch`: another window came to the front. */
+  readonly action: 'click' | 'fill' | 'key' | 'type' | 'switch' | 'scroll'
   /** What it was done to: role or tag, with its text or label. */
   readonly what: string
   /** The value filled in, or the key pressed; empty for a click and for a password. */
@@ -70,6 +71,9 @@ export function demonstrationLines(deeds: readonly Deed[], max: number): string[
   if (deeds.length > shown.length) lines.push(`(${deeds.length - shown.length} earlier actions omitted)`)
   shown.forEach((deed, i) => {
     const how = deed.action === 'click' ? `clicked ${deed.what}`
+      : deed.action === 'type' ? `typed ${deed.value} character${deed.value === '1' ? '' : 's'} in ${deed.what} (the text itself is not recorded: read it from the screen)`
+      : deed.action === 'switch' ? `switched to ${deed.what}`
+      : deed.action === 'scroll' ? `scrolled in ${deed.what}`
       : deed.action === 'key' ? `pressed ${deed.value} in ${deed.what}`
         : deed.secret ? `filled in ${deed.what} (a password; its value is withheld)` : `filled in ${deed.what} with "${deed.value}"`
     lines.push(`${i + 1}. ${how}`)

@@ -766,6 +766,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError when a recording is sent and no speech recognition service is mounted.'],
       },
       {
+        signature: '@Remote present(title: string): void',
+        description: 'Tell the Host the title of the window that shows this tab, so the user\'s clicks in it are not taken for a demonstration.',
+        parameters: [{ name: 'title', description: 'the document\'s title.' }],
+      },
+      {
         signature: '@Remote async saveRoutine(name: string): Promise<CanvasRoutine>',
         description: 'Keep what the user did during the latest takeover as a routine that can be run again.',
         parameters: [{ name: 'name', description: 'what the user calls it.' }],
@@ -7788,7 +7793,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionVerb',
-    declaration: 'export type ActionVerb = \'click\' | \'type\' | \'press\' | \'open\' | \'choose\' | \'drag\' | \'upload\' | \'run\' | \'launch\' | \'close\' | \'other\';',
+    declaration: 'export type ActionVerb = \'click\' | \'type\' | \'write\' | \'press\' | \'open\' | \'choose\' | \'drag\' | \'upload\' | \'run\' | \'launch\' | \'close\' | \'other\';',
   },
   {
     name: 'AdapterRegistrationHandle',
@@ -13116,7 +13121,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SharedDesktop',
-    declaration: 'export class SharedDesktop {\n    constructor(private readonly options: SharedDesktopOptions);\n    async screenshot(): Promise<DesktopShot>;\n    async toFrame(shot: DesktopShot): Promise<CanvasFrame>;\n    async windowImage(bounds: CanvasRect | undefined): Promise<Buffer>;\n    async window(pid?: number, windowId?: string): Promise<DesktopWindow | undefined>;\n    async aimed(aim: DesktopAim): Promise<DesktopWindow | undefined>;\n    async *frames(signal: AbortSignal): AsyncIterable<CanvasFrame>;\n    async capture(shape: MarkShape, rect: CanvasRect, focus: {\n        x: number;\n        y: number;\n    }, margin: number | undefined, shot?: DesktopShot): Promise<DesktopCapture>;\n    async close(): Promise<void>;\n}',
+    declaration: 'export class SharedDesktop {\n    constructor(private readonly options: SharedDesktopOptions);\n    async screenshot(): Promise<DesktopShot>;\n    async toFrame(shot: DesktopShot): Promise<CanvasFrame>;\n    async windowImage(bounds: CanvasRect | undefined): Promise<Buffer>;\n    async window(pid?: number, windowId?: string): Promise<DesktopWindow | undefined>;\n    async aimed(aim: DesktopAim): Promise<DesktopWindow | undefined>;\n    async cursor(): Promise<{\n        x: number;\n        y: number;\n    } | undefined>;\n    async *frames(signal: AbortSignal): AsyncIterable<CanvasFrame>;\n    async capture(shape: MarkShape, rect: CanvasRect, focus: {\n        x: number;\n        y: number;\n    }, margin: number | undefined, shot?: DesktopShot): Promise<DesktopCapture>;\n    async close(): Promise<void>;\n}',
   },
   {
     name: 'SharedDesktopOptions',

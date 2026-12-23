@@ -67,7 +67,7 @@ import * as ToolReadAudio from '@deepseek-ai/dsh-tool-read-audio'
 import * as ToolReadVideo from '@deepseek-ai/dsh-tool-read-video'
 import * as VisionBridge from '@deepseek-ai/dsh-vision-bridge'
 import { agentBridgeTools } from '@deepseek-ai/dsh-agent-bridge'
-import { askUserToMarkTool, sharePlanTool, showUserTool, zoomScreenTool } from '@deepseek-ai/dsh-co-canvas'
+import { askUserToMarkTool, desktopInputTool, sharePlanTool, showUserTool, zoomScreenTool } from '@deepseek-ai/dsh-co-canvas'
 import * as Memory from '@deepseek-ai/dsh-memory'
 import * as ToolStrReplaceEditor from '@deepseek-ai/dsh-tool-str-replace-editor'
 import TerminalSessionService from '@deepseek-ai/dsh-terminal'
@@ -562,9 +562,10 @@ const TOOL_PACKAGES: ToolPackage[] = [
       ctx.tools.register(sharePlanTool(() => ''))
       ctx.tools.register(zoomScreenTool(() => Promise.resolve({ text: '', images: [] })))
       ctx.tools.register(showUserTool(() => Promise.resolve('')))
+      ctx.tools.register(desktopInputTool(() => Promise.resolve()))
       return Promise.resolve()
     },
-    note: 'The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result. `share_plan` shows the plan in the tab, where the user can strike steps out; `zoom_screen` returns an enlarged area as an image, or as a file path on a route without image input. `show_user` boxes a place on the live view with a line of text for the user and changes nothing on the screen.',
+    note: 'The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result. `share_plan` shows the plan in the tab, where the user can strike steps out; `zoom_screen` returns an enlarged area as an image, or as a file path on a route without image input. `show_user` boxes a place on the live view with a line of text for the user and changes nothing on the screen. `desktop_input` sends real pointer and key events for applications that ignore the events of the computer-use runtime; it is registered only on Linux with an X display and `xdotool`, with the desktop surface on.',
   },
   {
     pkg: '@deepseek-ai/dsh-agent-bridge',

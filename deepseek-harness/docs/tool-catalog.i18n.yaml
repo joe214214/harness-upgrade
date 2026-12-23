@@ -9,8 +9,8 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: edbbc3bb3bca1357
-  zh: 3c80afc73d6f71c8
+  en: 1a1d9c9bb96f8f85
+  zh: 1d5e07cb585f30dc
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa
@@ -218,6 +218,9 @@
 /tool-schema-catalog/deepseek-ai-dsh-co-canvas/ask-user-to-mark:
   en: be962f59a67b60ce
   zh: cc2d649c56436473
+/tool-schema-catalog/deepseek-ai-dsh-co-canvas/desktop-input:
+  en: 686931d8bd5b1921
+  zh: 686931d8bd5b1921
 /tool-schema-catalog/deepseek-ai-dsh-co-canvas/share-plan:
   en: 32c808b2c7e43ac4
   zh: 32c808b2c7e43ac4
@@ -225,8 +228,8 @@
   en: 9ff8b06e9652ee32
   zh: 9ff8b06e9652ee32
 /tool-schema-catalog/deepseek-ai-dsh-co-canvas/zoom-screen:
-  en: 841be7188ddcf6e6
-  zh: 841be7188ddcf6e6
+  en: 172e5b5a7668b418
+  zh: 172e5b5a7668b418
 /tool-schema-catalog/deepseek-ai-dsh-agent-bridge:
   en: fe919b3e97ca12f1
   zh: fe919b3e97ca12f1

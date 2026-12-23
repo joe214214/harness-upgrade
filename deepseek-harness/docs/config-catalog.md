@@ -1131,6 +1131,21 @@ export interface Config {
   blockedApps: string
   /** Pause the agent when the user presses a mouse button, a key or the wheel in the shared browser's own window while it works. */
   yieldOnInput: boolean
+  /**
+   * While the user holds control with the desktop surface on, tell the agent what they did on the desktop: where they clicked,
+   * which shortcuts and named keys they pressed, and how many characters they typed, never which.
+   */
+  recordDesktop: boolean
+  /**
+   * Regular expression matching the names of tools that run shell commands. A command through one of them that would
+   * synthesize mouse or keyboard input or rearrange windows is refused; empty lets every command through.
+   */
+  shellTools: string
+  /**
+   * Regular expression of applications, by lower-case name, that only react to real input. Where `desktop_input` is on offer, the
+   * computer-use runtime's typing, keys, menu calls and accessibility-tree reads on their windows are refused with a pointer to it; empty refuses none.
+   */
+  realInputApps: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-co-canvas -->

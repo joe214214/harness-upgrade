@@ -48,6 +48,10 @@ if [ ${#missing[@]} -gt 0 ]; then
   echo "  (the tools that need them report this at call time; everything else works)"
 fi
 have soffice || echo "  optional: LibreOffice (soffice) lets read_document open OpenDocument files, and Office files in dsh-mm headless; the Web UI converts .docx/.pptx/.xlsx with its own engine"
+if [ "$(uname)" = Linux ] && [ -n "${DISPLAY:-}" ]; then
+  have xdotool || echo "  optional: xdotool lets the agent operate desktop applications that ignore synthetic input, such as LibreOffice (the desktop_input tool)"
+  have xinput || echo "  optional: xinput lets co-canvas tell the agent what you did on the desktop while you had control"
+fi
 
 mkdir -p "$install_dir" "$dsh_home"
 step "Installing dependencies (a few minutes the first time)"

@@ -124,7 +124,7 @@ kind: "package-reference"
 
 ### 由用户做的决定
 
-在控制权和过期动作检查之后，`tools/pre-execute` 监听器可以把顶层 agent 的一次调用挂起，等用户决定。桌面操作通过参数或它所针对的窗口确定应用。匹配 `blockedApps` 的应用直接拒绝：终端与 shell，因为桌面操作可以借它们在 shell 工具的沙箱之外执行命令。其他尚未允许的应用会询问一次；**允许**持续到 Host 停止，**始终允许**随标签页设置保存，标签页列出已允许的应用并可逐个撤回。工具名或参数读起来不可撤销的操作（与标记步骤相同的词匹配）同样会被挂起；标签页会在它将要落下的位置画框：浏览器操作用选择器或快照引用指明的元素周围，或桌面操作指明的坐标周围。用户可以允许、拒绝，或标出别处并发送标注，后者会像拒绝过期动作一样带着标注拒绝该操作。无人回答的操作在 `askTimeoutMs` 后被拒绝。`confirmRisky: watched` 时，没有客户端跟随状态就不会因不可撤销而挂起，所以无界面运行不会空等；无人可问的应用则直接拒绝。
+在控制权和过期动作检查之后，`tools/pre-execute` 监听器可以把顶层 agent 的一次调用挂起，等用户决定。桌面操作通过参数或它所针对的窗口确定应用。匹配 `blockedApps` 的应用直接拒绝：终端与 shell，因为桌面操作可以借它们在 shell 工具的沙箱之外执行命令。其他尚未允许的应用会询问一次；**允许**持续到 Host 停止，**始终允许**随标签页设置保存，标签页列出已允许的应用并可逐个撤回。结束一个应用的调用总是被挂起，因为可能丢失未保存的内容；同一应用名称的两种写法（如 `libreoffice-calc` 和 `LibreOffice Calc`）算作一个。会合成鼠标键盘输入或重排窗口的 shell 命令（`xdotool`、`ydotool`、`wmctrl -c`、AppleScript 的 System Events、SendKeys、`pyautogui` 等）对所有 agent 一律拒绝，因为它绕开上面的一切直达屏幕；只读取屏幕状态的命令照常执行。工具名或参数读起来不可撤销的操作（与标记步骤相同的词匹配）同样会被挂起；标签页会在它将要落下的位置画框：浏览器操作用选择器或快照引用指明的元素周围，或桌面操作指明的坐标周围。用户可以允许、拒绝，或标出别处并发送标注，后者会像拒绝过期动作一样带着标注拒绝该操作。无人回答的操作在 `askTimeoutMs` 后被拒绝。`confirmRisky: watched` 时，没有客户端跟随状态就不会因不可撤销而挂起，所以无界面运行不会空等；无人可问的应用则直接拒绝。
 
 `share_plan` 把 agent 的步骤显示在标签页里。划掉某一步或在上面批注，会在 agent 的下一步把改动后的计划发给它；agent 再次分享计划时，被划掉的步骤保持划掉。用户看过的计划不构成任何授权：确认仍然生效。`zoom_screen` 返回页面某一区域的两倍放大图，或桌面该区域的截图分辨率图像；在不支持图片输入的路由上，它把 PNG 保存到 `dataDir` 下并返回路径。每个客户端跟随的状态都带有 `attention`，即等待用户、失败、暂停、进行中里最紧急的一个，标签页标题用一个点显示它。
 
@@ -132,7 +132,7 @@ kind: "package-reference"
 
 `voice` 接收标签页里的一句话：一段录音（经 `ctx.speechToText` 转写）或文本。[`src/voice.ts`](src/voice.ts) 不调用模型就完成分流。整句只有控制词（暂停、继续、我来、交还，中英文皆可）时立即生效。有操作在等待决定时，“好”和“不要”就是决定，其他时候它们只是普通词。问句交给旁路模型。其余内容以 `<user_voice>` 送达 agent。说话时在实时画面上画的标记属于这句话：它像任何标记一样被定位到元素，话语成为它的说明，所以“改成点这个”指向一个确定的元素。桌面画面走同一条路径。没有语音识别服务时，录音以 `co-canvas/no-speech` 失败，文本仍然可用。
 
-用户接管、agent 暂停或 agent 空闲期间，页内脚本上报用户自己的可信点击、填写的字段和回车：角色、可见标签和值。密码框只上报“已填写”，从不上报它的值，页面里如此，Host 的解析器里再过滤一次。下一次 `<user_marks>` 投递会列出这些操作，所以接管结束后 agent 知道用户是怎么做的。用户在桌面上的操作不记录。
+用户接管、agent 暂停或 agent 空闲期间，页内脚本上报用户自己的可信点击、填写的字段和回车：角色、可见标签和值。密码框只上报“已填写”，从不上报它的值，页面里如此，Host 的解析器里再过滤一次。下一次 `<user_marks>` 投递会列出这些操作，所以接管结束后 agent 知道用户是怎么做的。在桌面上，只有用户接管期间才观察他们自己的输入，Linux 上通过 X 服务器的原始输入事件（[`src/input-watch.ts`](src/input-watch.ts)）：每次点击都报告落入的窗口、相对窗口左上角的位置，以及该处的截图；快捷键和非文字按键报告名称；打的字只计数、从不读取，因为无法区分密码框和其他输入框。显示本标签页的窗口（通过 `present` 上报标题）里的点击不计入。无法观察输入的系统上，只记录切到前台的窗口。`recordDesktop` 可关闭。
 
 `show_user` 是反方向：agent 在实时画面上框出一个元素或区域并附一行文字，告诉用户某样东西在哪里，或该在哪里亲自操作。它不改变屏幕上的任何东西；标签页保留最近五条，用户可逐条关闭。
 
@@ -145,6 +145,16 @@ kind: "package-reference"
 `saveRoutine` 把用户最近一次接管期间做的事连同起始页面，以一个名字保存在标签页的设置文件里。`runRoutine`、标签页的**运行**，或说“运行”加名字，会把步骤以 `<user_routine>` 发给 agent：它按“元素是什么”去找每个元素并重做，遇到密码时停下等用户。流程是给 agent 的文字，不是录制的脚本，运行期间确认照常生效。
 
 `markScreen` 把显示器截图全屏定格。定格画面现在带有标签页里显示的内容：等待中的操作及**允许**、**拒绝**，桌面操作落点处的虚线框，以及 agent 指出的位置。带 `hold` 时，发送的标注保持为草稿；随后 `voice` 把它们和期间说的话一起投递，标签页的**边指边说**就是这样在任何应用上工作的。回车发送，Esc 取消。
+
+### 真实输入与需要它的应用
+
+在 LibreOffice 上的测试暴露了 computer-use 运行时自己不会说的三件事：它向这类窗口打字会报告成功却什么也没输入；读取窗口的辅助功能树要约 25 秒；两者都可能让应用空转、不再响应任何输入。agent 自己找到的出路是 shell 里的 `xdotool`——它确实有效，而本包的任何检查都看不到它。
+
+`desktop_input` 就是把这条路变成看得见的。它通过 X 服务器的测试扩展发送指针和按键事件，和用户自己的设备一样（[`src/screen-input.ts`](src/screen-input.ts)），每次调用都和其他桌面操作一样对待：用户接管时等待，对终端拒绝，首次操作某应用前询问，可能无法撤销时挂起，并记录为一步。它只在能工作的地方注册：桌面画面开启、有 X 显示、有 `xdotool`。输入的文字可以带制表符和换行，所以一张表是一次调用；换行会按下回车，因此会询问。在桌面上，同一个应用里的回车每次请求只问一次，因为表格每行都有一个。输入的内容只是内容：单元格里写着 “Book” 或 “order” 不会挂起任何东西。
+
+按键发给当前拥有键盘的窗口，而用户在标签页里回答确认时，键盘就到了标签页。所以打字和按键发出前，会先把键盘交还给 agent 上一次用本工具点击的窗口，并按该窗口所属的应用判断。任何指向“显示本标签页的窗口”的桌面操作，不论是真实输入还是经运行时，一律拒绝：那是用户允许和拒绝的地方。
+
+在提供 `desktop_input` 的地方，运行时对匹配 `realInputApps` 的应用（默认 LibreOffice）的打字、按键、菜单和辅助功能树调用会被拒绝，并指向本工具，agent 就不必花头几分钟自己摸索。不带树的窗口状态只是截图，照常放行。
 
 ### 子 agent
 
@@ -164,6 +174,8 @@ kind: "package-reference"
 | [`src/sidecar.ts`](src/sidecar.ts) | 回答提问的模型选择与请求 |
 | [`src/history.ts`](src/history.ts) | 步骤记录步骤、画面、截图，以及不可撤销操作的判断 |
 | [`src/voice.ts`](src/voice.ts) | 话语分流、`<user_voice>` 文本、用户亲自操作的清单，以及流程 |
+| [`src/screen-input.ts`](src/screen-input.ts) | 通过 `xdotool` 发送真实指针和按键事件，以及把键盘交给某个窗口 |
+| [`src/input-watch.ts`](src/input-watch.ts) | 用户自己的桌面输入：把 X 原始事件变成点击、按键名称和打字数量 |
 | [`src/refs.ts`](src/refs.ts) | 快照引用：每个被引用元素的角色、名称和位置 |
 | [`src/oversight.ts`](src/oversight.ts) | 应用名、被禁止的应用、计划改动、标签页的一眼状态，以及拒绝文本 |
 | [`src/types.ts`](src/types.ts) | 与网页标签页共享的类型 |
@@ -208,7 +220,7 @@ The user watches your browser and desktop live and can mark things on them. Thei
 
 #### 模型看到什么
 
-模型看到生成的 [`ask_user_to_mark`、`share_plan`、`zoom_screen` 与 `show_user` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-co-canvas)：一个必填的 `question` 字符串；一个必填的 `steps` 数组和可选的 `current` 数字；一个必填的 `region` 数组和可选的 `surface`；一个必填的 `text` 字符串和可选的 `target`、`region`、`surface`。
+模型看到生成的 [`ask_user_to_mark`、`share_plan`、`zoom_screen`、`show_user` 与 `desktop_input` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-co-canvas)：一个必填的 `question` 字符串；一个必填的 `steps` 数组和可选的 `current` 数字；一个必填的 `region` 数组和可选的 `surface`；一个必填的 `text` 字符串和可选的 `target`、`region`、`surface`；一个必填的 `action` 及其所需的坐标、文字、按键或数量。
 
 #### Token 影响
 
@@ -254,6 +266,24 @@ This action was not run: the user does not let you operate or launch terminals a
 
 ```markdown
 This action was not run: the user has not allowed you to operate this application, and nobody is watching the screen to ask. Tell the user which application you need; they can allow it in the co-canvas tab. Application: Numbers.
+```
+
+##### Shell 拒绝原文
+
+```markdown
+This command was not run: it would move the pointer, press keys or rearrange windows on the user's screen from the shell, where they can neither see what it is aimed at nor stop it. Operate the desktop with the desktop tools, which the user watches; where one of them reports success and the screen does not change, use desktop_input if you have it; if the desktop tools cannot reach the target at all, tell the user what is blocked instead of looking for another way in.
+```
+
+##### 自身窗口拒绝原文
+
+```markdown
+This action was not run: it is aimed at the window through which the user watches and answers you, which you may not operate. If you meant to type into an application, click inside that application first.
+```
+
+##### 真实输入拒绝示例
+
+```markdown
+This call was not made: libreoffice-calc ignores this kind of input while the tool reports success, and can stop responding while its accessibility tree is read. Look at it with a screenshot or zoom_screen, and click, type and press keys in it with desktop_input.
 ```
 
 ##### 计划改动示例
@@ -409,6 +439,10 @@ The user marked the shared browser (coordinates in page CSS pixels). Treat these
 - **不可撤销靠词匹配判断** — 工具名或参数里出现提交、支付、发送、删除等词（中英文）时操作被挂起；浏览器操作所指的元素自己在页面上写着这样的词时也会挂起，不管 agent 怎么称呼它。换一种说法的不可撤销操作不会被挂起，无害的操作也可能被挂起。
 - **画框需要能找到的目标** — 浏览器工具用 CSS 选择器指明目标，或用快照引用且该元素有名称、在页面上仍可区分时，才画出目标。否则挂起但不画框。
 - **“碰了页面”靠时间判断** — agent 自己的工具调用之外，页面上的输入会暂停 agent。工具返回 0.7 秒以后页面仍在响应 agent 的操作并不会产生可信输入，所以不会误暂停；用户恰好在这段时间内按键则要到下一次按键才被察觉。
+- **桌面输入只在带 X 的 Linux 上观察** — 需要 `xinput` 和 X 显示。在 Wayland、macOS 和 Windows 上只记录窗口变化。点击靠位置和截图识别，不知道被点的东西叫什么。
+- **Shell 规则是模式匹配** — 它按名字认识常见的输入程序和脚本调用。换了名字的输入合成程序，或 agent 自己写的程序，认不出来。
+- **真实输入只在带 X 的 Linux 上有** — `desktop_input` 需要 `xdotool` 和 X 显示。在其他系统上，忽略运行时输入的应用无法操作，也没有东西把 agent 引开。
+- **复杂应用很慢** — 在虚拟显示器上用 flash 模型各跑一次：LibreOffice Calc 里带公式的五格表约一分钟；Writer 里写两行并通过文件对话框保存、gedit 里写三行做查找替换并保存，各自约七分钟后得到正确的文件。
 - **流程是描述** — 它按角色和标签列出用户做过的事。agent 凭自己的判断重做，页面变了可能做错；它不是确定性的回放。
 - **免按键会听到所有人** — 麦克风一直开着时，识别到的任何语音都会被执行。可能无法撤销的操作仍然等待决定。
 - **应用按名字识别** — 应用是调用所指名称的最后一段路径，或操作落入的窗口所属的应用：它指明的窗口、屏幕坐标下的窗口，或最前面的窗口。落在没有窗口的位置不会询问，改了名的 shell 也认不出来。
