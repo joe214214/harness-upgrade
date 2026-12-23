@@ -4,6 +4,7 @@
  * wait while the user holds control, ask_user_to_mark returns the user's marks,
  * and user input is refused unless the user holds control.
  */
+import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import { existsSync, readdirSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
@@ -28,8 +29,8 @@ import { chromium } from 'playwright-core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import sharp from 'sharp'
 import CoCanvas, {
-  APP_BLOCKED, APP_UNASKED, DECLINED, OWN_WINDOW, REWOUND, SHELL_INPUT, desktopInputTool, realInputOnly, screenInputArgs, SIDE_SYSTEM, SharedBrowser, SharedDesktop, actionApp, appKey, desktopAim, drivesScreen, attentionOf, demonstrationLines, describeTarget, marksMessage,
-  InputDigest, Xi2Reader, actionSummary, mergePlan, newPlan, parseKeymap, parseSnapshot, routineMessage, routineNamed, voiceIntent,
+  APP_BLOCKED, APP_UNASKED, DECLINED, OWN_WINDOW, REWOUND, SHELL_INPUT, desktopInputTool, realInputOnly, screenInputsOf, screenInputArgs, SIDE_SYSTEM, SharedBrowser, SharedDesktop, actionApp, appKey, desktopAim, drivesScreen, attentionOf, demonstrationLines, describeTarget, marksMessage,
+  InputDigest, Xi2Reader, actionSummary, addressed, mergePlan, newPlan, parseKeymap, parseSnapshot, routineMessage, routineNamed, voiceIntent,
 } from '../src/index.ts'
 import type { ScreenInput } from '../src/index.ts'
 import type { CanvasFrame, CanvasMark, CanvasState, MarkInput } from '../src/types.ts'
@@ -114,6 +115,23 @@ describe('voice', () => {
     expect(voiceIntent('这个是什么', false)).toBe('ask')
     expect(voiceIntent('Use the second address instead', false)).toBe('tell')
     expect(voiceIntent('pause the video on that page', false)).toBe('tell')
+  })
+
+  it('knows when an utterance addresses the agent, and when it asks how far the work is', () => {
+    expect(addressed('Agent, press this one.')).toEqual({ addressed: true, rest: 'press this one.' })
+    expect(addressed('hey assistant pause')).toEqual({ addressed: true, rest: 'pause' })
+    expect(addressed('助手，暂停')).toEqual({ addressed: true, rest: '暂停' })
+    expect(addressed('嘿 小助手 现在做到哪了')).toEqual({ addressed: true, rest: '现在做到哪了' })
+    expect(addressed('the agent said so')).toEqual({ addressed: false, rest: 'the agent said so' })
+    // Recognition may write 助手 as its homophone 住手: with more words it is the address, alone it means stop.
+    expect(addressed('住手！现在做到哪了？')).toEqual({ addressed: true, rest: '现在做到哪了？' })
+    expect(addressed('住手！')).toEqual({ addressed: false, rest: '住手！' })
+    expect(voiceIntent('住手！', false)).toBe('pause')
+    expect(addressed('Agent.')).toEqual({ addressed: true, rest: '' })
+    expect(voiceIntent('What are you doing?', false)).toBe('status')
+    expect(voiceIntent('进度怎么样', false)).toBe('status')
+    expect(voiceIntent('做完了吗？', false)).toBe('status')
+    expect(voiceIntent('what are you doing with that file', false)).toBe('ask')
   })
 
   it('lists what the user did themselves and withholds a password', () => {
@@ -841,10 +859,18 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
   }, 60_000)
 
   it('sends real input to the desktop under the same checks as any desktop action', async () => {
-    expect(screenInputArgs({ action: 'click', x: 10.4, y: 20.6 })).toEqual(['mousemove', '10', '21', 'click', '1'])
-    expect(screenInputArgs({ action: 'type', text: '--version\tx\n' })).toEqual(['type', '--clearmodifiers', '--delay', '12', '--', '--version\tx\n'])
-    expect(screenInputArgs({ action: 'key', key: 'ctrl+s Return' })).toEqual(['key', '--clearmodifiers', '--delay', '40', '--', 'ctrl+s', 'Return'])
-    expect(screenInputArgs({ action: 'scroll', x: 1, y: 2, amount: -3 })).toEqual(['mousemove', '1', '2', 'click', '--repeat', '3', '--delay', '20', '4'])
+    expect(screenInputArgs({ action: 'click', x: 10.4, y: 20.6 })).toEqual([['mousemove', '10', '21', 'click', '1']])
+    // Line breaks and tabs are pressed as keys between the runs of text: typed as characters, many applications drop them.
+    const type = (text: string) => ['type', '--clearmodifiers', '--delay', '12', '--', text]
+    const key = (...keys: string[]) => ['key', '--clearmodifiers', '--delay', '40', '--', ...keys]
+    expect(screenInputArgs({ action: 'type', text: '--version\tx\n\ny' })).toEqual([type('--version'), key('Tab'), type('x'), key('Return', 'Return'), type('y')])
+    expect(screenInputArgs({ action: 'key', key: 'ctrl+s Return' })).toEqual([key('ctrl+s', 'Return')])
+    expect(screenInputArgs({ action: 'scroll', x: 1, y: 2, amount: -3 })).toEqual([['mousemove', '1', '2', 'click', '--repeat', '3', '--delay', '20', '4']])
+    // One call may carry a keyboard sequence after its action.
+    expect(screenInputsOf({ action: 'key', key: 'ctrl+h', then: [{ text: 'cat' }, { key: 'Tab' }, { text: 'dog' }, { key: 'alt+a' }] })).toEqual([
+      { action: 'key', key: 'ctrl+h' }, { action: 'type', text: 'cat' }, { action: 'key', key: 'Tab' }, { action: 'type', text: 'dog' }, { action: 'key', key: 'alt+a' },
+    ])
+    expect(() => screenInputsOf({ action: 'click', x: 1, y: 2, then: [{ click: 3 }] })).toThrow('each step of then')
     // A key is a name, never a command line.
     expect(() => screenInputArgs({ action: 'key', key: 'a; rm -rf ~' })).toThrow()
     expect(() => screenInputArgs({ action: 'key', key: '--window 5 Return' })).toThrow()
@@ -862,7 +888,7 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
       }),
     })
     const sent: ScreenInput[] = []
-    ctx.tools.register(desktopInputTool((input) => { sent.push(input); return Promise.resolve() }))
+    ctx.tools.register(desktopInputTool((inputs) => { sent.push(...inputs); return Promise.resolve({ text: 'Sent.', images: [] }) }))
     // A real click that would land on a terminal is refused like any other.
     expect(reason(await call('desktop_input', { action: 'click', x: 150, y: 150 }, agent))).toBe(`Error: ${APP_BLOCKED}`)
     // Nobody is watching: the spreadsheet was never allowed, and the refusal names it.
@@ -893,6 +919,13 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     await until(() => state()?.confirmation === null)
     expect((await call('desktop_input', { action: 'type', text: 'Book\t2\n' }, agent)).isError).toBe(false)
     expect((await call('desktop_input', { action: 'key', key: 'Return' }, agent)).isError).toBe(false)
+    // A sequence that ends in Return is the same Enter; one that presses Delete is asked about on its own.
+    expect((await call('desktop_input', { action: 'key', key: 'ctrl+h', then: [{ text: 'cat' }, { key: 'Return' }] }, agent)).isError).toBe(false)
+    const deleting = call('desktop_input', { action: 'key', key: 'ctrl+a', then: [{ key: 'Delete' }] }, agent)
+    const del = await until(() => state()?.confirmation)
+    canvas.decide(del.id, 'deny')
+    expect(reason(await deleting)).toBe(`Error: ${DECLINED}`)
+    await until(() => state()?.confirmation === null)
     sent.splice(2)
     expect(reason(await call('desktop_input', { action: 'drag', x: 550, y: 150 }, agent))).toContain('drag needs to_x and to_y')
     // LibreOffice ignores the runtime's typing and stalls while its tree is read: where real input is on offer,
@@ -918,18 +951,29 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     // The agent may not click in it: that is where the user allows and declines.
     expect(reason(await call('desktop_input', { action: 'click', x: 50, y: 350 }, agent))).toBe(`Error: ${OWN_WINDOW}`)
     expect(reason(await call('cua_driver_native__click', { scope: 'desktop', target: { kind: 'desktop', display_id: 'primary' }, x: 50, y: 350 }, agent))).toBe(`Error: ${OWN_WINDOW}`)
-    // Real typing is given back to the window the agent last clicked, whatever is in front by now.
-    const inner = canvas as unknown as { screenInput: (input: ScreenInput, focus: (id: string) => Promise<void>, send: (input: ScreenInput) => Promise<void>) => Promise<void>; inputWindow: unknown }
+    // Real typing while this tab has the keyboard is given back to the window the agent last clicked;
+    // while a dialog the agent opened has it, the dialog keeps it.
     const focused: string[] = []
-    const focus = (id: string): Promise<void> => { focused.push(id); return Promise.resolve() }
-    const send = (input: ScreenInput): Promise<void> => { sent.push(input); return Promise.resolve() }
+    let active: { id: string; title: string } | undefined = { id: '3', title: 'Enter Calc data - Google Chrome' }
+    const inner = canvas as unknown as {
+      screen: { send: (input: ScreenInput) => Promise<void>; focus: (id: string) => Promise<boolean>; active: () => Promise<{ id: string; title: string } | undefined> }
+      screenInput: (input: ScreenInput) => Promise<void>
+    }
+    inner.screen = {
+      send: (input) => { sent.push(input); return Promise.resolve() },
+      focus: (id) => { focused.push(id); return Promise.resolve(true) },
+      active: () => Promise.resolve(active),
+    }
     // With no window clicked yet, typing while this tab has the keyboard goes nowhere.
-    await expect(inner.screenInput({ action: 'type', text: 'x' }, focus, send)).rejects.toThrow('the keyboard is in the window that shows this conversation')
+    await expect(inner.screenInput({ action: 'type', text: 'x' })).rejects.toThrow('the keyboard is in the window that shows this conversation')
     expect(reason(await call('desktop_input', { action: 'key', key: 'ctrl+s' }, agent))).toBe(`Error: ${OWN_WINDOW}`)
-    await inner.screenInput({ action: 'click', x: 550, y: 150 }, focus, send)
-    await inner.screenInput({ action: 'type', text: 'Pen' }, focus, send)
+    await inner.screenInput({ action: 'click', x: 550, y: 150 })
+    await inner.screenInput({ action: 'type', text: 'Pen' })
     expect(focused).toEqual(['2'])
-    expect(sent.slice(-2)).toEqual([{ action: 'click', x: 550, y: 150 }, { action: 'type', text: 'Pen' }])
+    active = { id: '9', title: 'Save As' }
+    await inner.screenInput({ action: 'type', text: '/tmp/out.ods' })
+    expect(focused).toEqual(['2'])
+    expect(sent.slice(-3)).toEqual([{ action: 'click', x: 550, y: 150 }, { action: 'type', text: 'Pen' }, { action: 'type', text: '/tmp/out.ods' }])
     // And it is judged as an action on that window's application, which the user allowed above.
     // The words typed are content: "Book" and "order" in a cell hold nothing up.
     expect((await call('desktop_input', { action: 'type', text: 'Book order' }, agent)).isError).toBe(false)
@@ -1032,6 +1076,22 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     expect(inner.deedShots).toHaveLength(0)
   }, 60_000)
 
+  it('shows that a permission question asked in the conversation is waiting for the user', async () => {
+    const { ctx, canvas } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const state = watch(canvas)
+    await until(() => state())
+    const { promise: answered, resolve: answer } = Promise.withResolvers<'allowed-once'>()
+    // The conversation's own answerer, which waits for the user.
+    ctx.on('approval/request', () => answered)
+    const asking = ctx.waterfall(scopeTarget(agent, agent), 'approval/request', { agent, toolName: 'bash', reason: 'escalate sandbox to read the saved file' }, () => Promise.resolve('unavailable' as const))
+    const waiting = await until(() => (state()?.approval ? state() : undefined))
+    expect(waiting).toMatchObject({ approval: { tool: 'bash', reason: 'escalate sandbox to read the saved file' }, attention: 'needs-you' })
+    answer('allowed-once')
+    expect(await asking).toBe('allowed-once')
+    expect((await until(() => (state()?.approval === null ? state() : undefined))).approval).toBeNull()
+  }, 60_000)
+
   it('shows the agent\'s plan, tells it what the user struck out, and keeps the strike when the plan is shared again', async () => {
     const { ctx, canvas, call } = await setup()
     const { agent, sent } = steeredAgent(ctx)
@@ -1092,6 +1152,41 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     expect(reason(await running)).toBe(`Error: ${DECLINED}`)
     expect(clicks).toHaveLength(0)
     expect(heard).toHaveLength(6)
+  }, 60_000)
+
+  it('in hands-free listening acts on control words from anyone, and on instructions only when the agent is addressed', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent, steered } = steeredAgent(ctx)
+    await call('read', {}, agent)
+    const say = (text: string, handsFree = true) => canvas.voice({ text, handsFree }, new AbortController().signal)
+    // Someone in the room talks: nothing is sent to the agent.
+    expect(await say('send the report to everyone')).toEqual({ heard: 'send the report to everyone', did: 'ignored' })
+    expect(await say('what is on the screen?')).toMatchObject({ did: 'ignored' })
+    expect(steered).toHaveLength(0)
+    // A control word stops things whoever says it.
+    expect(await say('wait')).toMatchObject({ did: 'pause' })
+    expect(await say('continue')).toMatchObject({ did: 'resume' })
+    // Addressed, the same words are an instruction, and the address is not part of it.
+    expect(await say('Agent, use the cheaper plan.')).toEqual({ heard: 'use the cheaper plan.', did: 'tell' })
+    expect(steered.at(-1)!.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('"use the cheaper plan."')
+    expect(await say('助手，暂停')).toMatchObject({ did: 'pause' })
+    canvas.setControl('agent')
+    // Spoken into a held microphone, no address is needed.
+    expect(await say('use the second address', false)).toMatchObject({ did: 'tell' })
+    // How far the work is, answered at once from what is known.
+    const status = await say('agent, what are you doing?')
+    expect(status).toMatchObject({ did: 'status' })
+    expect(status.reply).toMatch(/^Working/u)
+    canvas.setControl('paused')
+    expect((await say('status', false)).reply).toMatch(/^Paused\./u)
+    // With the wake word off, the open microphone acts on everything again.
+    await canvas.setWakeWord(false)
+    canvas.setControl('agent')
+    expect(await say('open the settings page')).toMatchObject({ did: 'tell' })
+    expect((await settled(canvas, s => !s.wakeWord)).wakeWord).toBe(false)
+    // When the agent finishes, its reply is kept without markup for reading aloud.
+    emitAgentEvent(ctx, agent, 'agent/turn-stopping', { turn: 1, signal: new AbortController().signal })
+    expect((await settled(canvas, s => s.lastReply !== null)).lastReply?.text).toBe('Plan B is ordered.')
   }, 60_000)
 
   it('tells the agent what the user did on the page while they held it, without a password\'s value', async () => {
@@ -1291,5 +1386,34 @@ describe.skipIf(executablePath === undefined)('hidden tools', () => {
     expect(visible).not.toContain('cua_driver_native__browser_navigate')
     expect(visible).not.toContain('cua_driver_native__start_recording')
     expect(ctx.tools.getAll().map(t => t.name)).toContain('cua_driver_native__browser_navigate')
+  }, 60_000)
+
+  it('makes real input the one way to act where it is on offer: the runtime\'s pointer and keyboard tools are withdrawn, its tools for looking stay', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-co-canvas-'))
+    const ctx = new Context()
+    onTestFinished(async () => {
+      await ctx.fiber.dispose()
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    })
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(TypertRegistry)
+    const plain = (name: string) => defineTool({
+      name, description: `test ${name}`, parameters: {},
+      output: { schema: { type: 'object', additionalProperties: false, properties: {} }, render: () => [{ type: 'text', text: name }] },
+      execute: () => Promise.resolve({}),
+    })
+    for (const name of ['cua_driver_native__click', 'cua_driver_native__type_text', 'cua_driver_native__hotkey', 'cua_driver_native__get_window_state', 'cua_driver_native__list_windows']) ctx.tools.register(plain(name))
+    await ctx.plugin(CoCanvas, { executablePath, userDataDir: dir, debugPort: await freePort(), hiddenTools: '' })
+    const harness = await mountAgentLoopTestHarness(ctx)
+    // Without real input, the runtime's tools are all the agent has.
+    const before = ctx.tools.getAll(await harness.create(SessionId('session-runtime-input'))).map(t => t.name)
+    expect(before).toContain('cua_driver_native__type_text')
+    ;(ctx.get('coCanvas') as unknown as { realInputOffered: boolean }).realInputOffered = true
+    const after = ctx.tools.getAll(await harness.create(SessionId('session-real-input'))).map(t => t.name)
+    expect(after).not.toContain('cua_driver_native__click')
+    expect(after).not.toContain('cua_driver_native__type_text')
+    expect(after).not.toContain('cua_driver_native__hotkey')
+    expect(after).toContain('cua_driver_native__get_window_state')
+    expect(after).toContain('cua_driver_native__list_windows')
   }, 60_000)
 })

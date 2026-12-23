@@ -48,6 +48,19 @@ describe('hands-free listening', () => {
     expect(run(segmenter, frames(1.5, 0.002))).toEqual([])
   })
 
+  it('lets the user talk over the computer only by being clearly louder for longer, so its own voice does not start an utterance', () => {
+    const over = new Segmenter(RATE)
+    const hear = (input: Float32Array[]) => input.map(frame => over.feed(frame, true))
+    // The computer's voice as the microphone picks it up, and a short loud sound: neither counts.
+    hear([...frames(1, 0.002), ...frames(1, 0.025)])
+    expect(over.hearing).toBe(false)
+    hear([...frames(0.2, 0.2), ...frames(0.5, 0.002)])
+    expect(over.hearing).toBe(false)
+    // The user speaking up does.
+    hear(frames(0.5, 0.2))
+    expect(over.hearing).toBe(true)
+  })
+
   it('ends an utterance that never pauses, so a held microphone cannot grow without bound', () => {
     const heard = run(new Segmenter(RATE), [...frames(0.5, 0.002), ...frames(22, 0.2)])
     expect(heard).toHaveLength(1)

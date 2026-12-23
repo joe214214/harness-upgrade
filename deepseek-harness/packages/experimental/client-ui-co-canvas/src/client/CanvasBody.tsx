@@ -60,7 +60,7 @@ const shapeOf = (shape: MarkShape, start: Point, end: Point): MarkShape => (Math
 export function CanvasBody({
   t, useCanvas, useFrame, useDesktopFrame, mark, removeMark, setControl, input, answer, markScreen,
   send, ask, askModels, setAskModel, setPauseOnAsk, editGoal, stepFrame, rewind, decide, revokeApp, editPlan, voice: sendVoice, dismissPointer,
-  saveRoutine, deleteRoutine, runRoutine, present,
+  saveRoutine, deleteRoutine, runRoutine, present, setWakeWord,
 }: PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'coCanvas'> & InjectFace<CanvasInjected>): ReactNode {
   const state = useCanvas(s => s)
   const [view, setView] = useState<CanvasSurface>('desktop')
@@ -83,7 +83,9 @@ export function CanvasBody({
   const voice = useVoice({
     voice: sendVoice,
     sendMarks: () => send(''),
-    wording: outcome => (outcome.did === 'nothing' ? t('voice.nothing') : `${t('voice.heard', { text: outcome.heard })} · ${t(`voice.did.${outcome.did}`)}`),
+    wording: outcome => (outcome.did === 'nothing' ? t('voice.nothing')
+      : outcome.did === 'status' ? `${t('voice.heard', { text: outcome.heard })} · ${outcome.reply ?? ''}`
+        : `${t('voice.heard', { text: outcome.heard })} · ${t(`voice.did.${outcome.did}`)}`),
     fail: setNotice,
   })
   const float = useFloat()
@@ -137,10 +139,18 @@ export function CanvasBody({
   useEffect(() => { if (lastPointer !== undefined) say(lastPointer.text) }, [lastPointer?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (lastAnswer?.status === 'done') say(lastAnswer.answer) }, [lastAnswer?.id, lastAnswer?.status]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (state?.yielded === true) say(t('say.yielded')) }, [state?.yielded]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (state?.approval != null) say(t('approval.title')) }, [state?.approval?.reason, state?.approval?.tool]) // eslint-disable-line react-hooks/exhaustive-deps
+  // When the agent finishes, what it answered is read; a turn that said nothing gets a plain "done".
+  const replyAt = state?.lastReply?.at
+  const spokenReply = useRef(replyAt)
   useEffect(() => {
-    if (wasBusy.current && !busy) say(t('say.done'))
+    if (wasBusy.current && !busy) {
+      if (state?.lastReply != null && state.lastReply.at !== spokenReply.current) say(state.lastReply.text)
+      else say(t('say.done'))
+      spokenReply.current = replyAt
+    }
     wasBusy.current = busy
-  }, [busy]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [busy, replyAt]) // eslint-disable-line react-hooks/exhaustive-deps
   // The view follows the surface the agent works on; the user can still switch it.
   useEffect(() => {
     if (latestSurface !== undefined) setView(latestSurface)
@@ -223,6 +233,8 @@ export function CanvasBody({
         onClick={() => { if (voice.talk === 'listening') voice.stop(); else voice.start() }}>{t(voice.talk === 'listening' ? 'voice.stop' : 'voice.talk')}</Button>}
       <Button size="sm" variant={voice.handsFree ? 'primary' : 'ghost'} aria-pressed={voice.handsFree} title={t('handsFree.hint')}
         onClick={() => { voice.setHandsFree(!voice.handsFree) }}>{t('handsFree')}</Button>
+      {voice.handsFree && <Button size="sm" variant={state?.wakeWord === false ? 'ghost' : 'primary'} aria-pressed={state?.wakeWord !== false} title={t('wake.hint')}
+        onClick={() => { report(setWakeWord(state?.wakeWord === false)) }}>{t('wake')}</Button>}
       <Button size="sm" variant={voice.speaking ? 'primary' : 'ghost'} aria-pressed={voice.speaking} title={t('speak.hint')}
         onClick={() => { voice.setSpeaking(!voice.speaking) }}>{t('speak')}</Button>
       {float.supported && <Button size="sm" variant={float.host === null ? 'ghost' : 'primary'} aria-pressed={float.host !== null} title={t('float.hint')}
@@ -231,10 +243,13 @@ export function CanvasBody({
     {/* Right under the Talk button, where the user is looking when they speak. */}
     {voice.talk !== 'idle' && <div className={css.heard} role="status" data-live>{t(voice.talk === 'listening' ? 'voice.listening' : 'voice.working')}</div>}
     {voice.talk === 'idle' && voice.heard !== null && <div className={css.heard} role="status">{voice.heard}</div>}
-    {voice.talk === 'idle' && voice.heard === null && voice.handsFree && <div className={css.heard} role="status" data-live>{t('handsFree.on')}</div>}
+    {voice.talk === 'idle' && voice.heard === null && voice.handsFree && <div className={css.heard} role="status" data-live>{t(state?.wakeWord === false ? 'handsFree.on' : 'handsFree.wake')}</div>}
     <div className={css.status} data-control={control}>{controlText}{where}</div>
     {human && desktop && <div className={css.confirmHint}>{t('control.recorded')}</div>}
     {notice !== null && <div className={css.status} role="alert">{notice}</div>}
+    {state?.approval != null && <div className={css.yield} role="status">
+      <span className={css.confirmText}><strong>{t('approval.title')}</strong><span className={css.confirmHint}>{state.approval.tool}{state.approval.reason === '' ? '' : ` — ${state.approval.reason}`}</span></span>
+    </div>}
     {state?.yielded === true && <div className={css.yield} role="status">
       <span className={css.confirmText}><strong>{t('yielded.title')}</strong><span className={css.confirmHint}>{t('yielded.hint')}</span></span>
       <Button size="sm" variant="primary" onClick={() => { report(setControl('agent')) }}>{t('resume')}</Button>

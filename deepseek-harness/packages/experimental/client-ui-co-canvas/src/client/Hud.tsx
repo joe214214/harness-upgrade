@@ -115,6 +115,10 @@ export function Hud({ host, state, voice, setControl, decide, answer, pointAndTa
       <span>{t('ask')} <strong>{question.text}</strong></span>
       <Button size="sm" variant="primary" onClick={() => { answer(question.id) }}>{t('answer')}</Button>
     </div>}
+    {confirmation === null && state?.approval != null && <div className={css.hudAsk}>
+      <strong>{t('approval.title')}</strong>
+      <span className={css.confirmHint}>{state.approval.tool}{state.approval.reason === '' ? '' : ` — ${state.approval.reason}`}</span>
+    </div>}
     {confirmation === null && question === null && pointer !== undefined && <div className={css.hudGoal}>{t('pointers.title')}: {pointer.text}</div>}
     <div className={css.hudRow}>
       {!voice.handsFree && <Button size="sm" variant={voice.talk === 'listening' ? 'primary' : 'outline'} disabled={voice.talk === 'working'} aria-pressed={voice.talk === 'listening'}

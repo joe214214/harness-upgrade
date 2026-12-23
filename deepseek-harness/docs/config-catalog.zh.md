@@ -1148,6 +1148,12 @@ export interface Config {
    * computer-use runtime's typing, keys, menu calls and accessibility-tree reads on their windows are refused with a pointer to it; empty refuses none.
    */
   realInputApps: string
+  /**
+   * `real`: where `desktop_input` is on offer it is the one way to act on the desktop, and the computer-use runtime's own pointer and
+   * keyboard tools are withdrawn from every agent, so none spends steps on input that does not land. `both` keeps them, for the
+   * runtime's delivery to a window in the background, which does not take the user's pointer.
+   */
+  inputTools: 'real' | 'both'
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-co-canvas -->

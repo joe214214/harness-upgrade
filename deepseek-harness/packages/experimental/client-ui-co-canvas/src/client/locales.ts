@@ -31,6 +31,8 @@ export const zh = {
   'hud.working': '正在工作', 'hud.needs-you': '等你决定', 'hud.paused': '已暂停', 'hud.failed': '出错了',
   'control.recorded': '你点了哪里、按了哪些快捷键会告诉 agent，并附上点击处的截图；你打的字不会被记录，只记数量。',
   'verb.write': '输入「{object}」',
+  'approval.title': '聊天里有一个权限询问在等你回答',
+  'wake': '唤醒词', 'wake.hint': '开着时，免按键只执行以“助手”或 “agent” 开头的话；“暂停”“好”“不要”任何时候都生效', 'handsFree.wake': '正在听：说“助手，……”来下指令', 'voice.did.ignored': '没叫我，已忽略（以“助手”开头）', 'voice.did.status': '',
 } satisfies Record<string, string>
 
 /** English copy. */
@@ -54,6 +56,8 @@ export const en = {
   'hud.working': 'Working', 'hud.needs-you': 'Waiting for you', 'hud.paused': 'Paused', 'hud.failed': 'Something failed',
   'control.recorded': 'Where you click and which shortcuts you press are told to the agent, with a screenshot of each place; the text you type is not recorded, only how much.',
   'verb.write': 'type “{object}”',
+  'approval.title': 'A permission question in the chat is waiting for you',
+  'wake': 'Wake word', 'wake.hint': 'When on, hands-free acts only on what begins with “agent” or “assistant”; “pause”, “yes” and “no” always work', 'handsFree.wake': 'Listening: say “agent, …” to give an instruction', 'voice.did.ignored': 'not addressed to me, ignored (begin with “agent”)', 'voice.did.status': '',
 } satisfies Record<keyof typeof zh, string>
 
 /** Japanese copy. */
@@ -77,6 +81,8 @@ export const ja = {
   'hud.working': '作業中', 'hud.needs-you': 'あなたの判断待ち', 'hud.paused': '一時停止中', 'hud.failed': 'エラーが発生しました',
   'control.recorded': 'クリックした場所と押したショートカットは、その場所のスクリーンショットとともにエージェントに伝わります。入力した文字は記録されず、文字数だけが伝わります。',
   'verb.write': '「{object}」と入力しよ',
+  'approval.title': 'チャットで権限の確認があなたの回答を待っています',
+  'wake': 'ウェイクワード', 'wake.hint': 'オンのとき、ハンズフリーは「agent」「アシスタント」で始まる発話だけを実行します。「一時停止」「はい」「いいえ」は常に有効です', 'handsFree.wake': '聞いています：「agent、…」と話しかけてください', 'voice.did.ignored': '呼びかけがないため無視しました（「agent」で始めてください）', 'voice.did.status': '',
 } satisfies Record<keyof typeof zh, string>
 
 /** Spanish copy. */
@@ -100,6 +106,8 @@ export const es = {
   'hud.working': 'Trabajando', 'hud.needs-you': 'Esperando tu decisión', 'hud.paused': 'En pausa', 'hud.failed': 'Algo falló',
   'control.recorded': 'Dónde haces clic y qué atajos pulsas se le cuenta al agente, con una captura de cada lugar; el texto que escribes no se registra, solo cuánto.',
   'verb.write': 'escribir «{object}»',
+  'approval.title': 'Una pregunta de permiso en el chat espera tu respuesta',
+  'wake': 'Palabra de activación', 'wake.hint': 'Activada, manos libres solo actúa sobre lo que empieza por «agent» o «assistant»; «pausa», «sí» y «no» funcionan siempre', 'handsFree.wake': 'Escuchando: di «agent, …» para dar una instrucción', 'voice.did.ignored': 'no iba dirigido a mí, ignorado (empieza por «agent»)', 'voice.did.status': '',
 } satisfies Record<keyof typeof zh, string>
 
 /** French copy. */
@@ -123,6 +131,8 @@ export const fr = {
   'hud.working': 'En cours', 'hud.needs-you': 'En attente de vous', 'hud.paused': 'En pause', 'hud.failed': 'Une erreur est survenue',
   'control.recorded': 'L’endroit où vous cliquez et les raccourcis utilisés sont indiqués à l’agent, avec une capture de chaque endroit ; le texte saisi n’est pas enregistré, seulement sa longueur.',
   'verb.write': 'saisir « {object} »',
+  'approval.title': 'Une demande d’autorisation dans le chat attend votre réponse',
+  'wake': 'Mot d’activation', 'wake.hint': 'Activé, le mode mains libres n’agit que sur ce qui commence par « agent » ou « assistant » ; « pause », « oui » et « non » fonctionnent toujours', 'handsFree.wake': 'À l’écoute : dites « agent, … » pour donner une instruction', 'voice.did.ignored': 'pas adressé à moi, ignoré (commencez par « agent »)', 'voice.did.status': '',
 } satisfies Record<keyof typeof zh, string>
 
 /** German copy. */
@@ -146,6 +156,8 @@ export const de = {
   'hud.working': 'Arbeitet', 'hud.needs-you': 'Wartet auf Sie', 'hud.paused': 'Pausiert', 'hud.failed': 'Etwas ist fehlgeschlagen',
   'control.recorded': 'Wo Sie klicken und welche Tastenkürzel Sie drücken, erfährt der Agent, mit einem Bildausschnitt jeder Stelle; der getippte Text wird nicht aufgezeichnet, nur seine Länge.',
   'verb.write': '„{object}“ tippen',
+  'approval.title': 'Im Chat wartet eine Berechtigungsfrage auf Ihre Antwort',
+  'wake': 'Aktivierungswort', 'wake.hint': 'Wenn aktiv, reagiert Freihändig nur auf Sätze, die mit „agent“ oder „assistant“ beginnen; „Pause“, „Ja“ und „Nein“ wirken immer', 'handsFree.wake': 'Höre zu: Sagen Sie „agent, …“ für eine Anweisung', 'voice.did.ignored': 'nicht an mich gerichtet, ignoriert (mit „agent“ beginnen)', 'voice.did.status': '',
 } satisfies Record<keyof typeof zh, string>
 
 /** Russian copy. */
@@ -169,6 +181,8 @@ export const ru = {
   'hud.working': 'Работает', 'hud.needs-you': 'Ждёт вас', 'hud.paused': 'Пауза', 'hud.failed': 'Произошла ошибка',
   'control.recorded': 'Агент узнаёт, куда вы нажали и какие сочетания клавиш использовали, со снимком каждого места; набранный текст не записывается, только его длина.',
   'verb.write': 'ввести «{object}»',
+  'approval.title': 'В чате ждёт ответа запрос разрешения',
+  'wake': 'Слово активации', 'wake.hint': 'Если включено, режим «без рук» выполняет только фразы, начинающиеся с «agent» или «assistant»; «пауза», «да» и «нет» действуют всегда', 'handsFree.wake': 'Слушаю: скажите «agent, …», чтобы дать указание', 'voice.did.ignored': 'обращено не ко мне, пропущено (начните с «agent»)', 'voice.did.status': '',
 } satisfies Record<keyof typeof zh, string>
 
 /** Portuguese copy. */
@@ -192,4 +206,6 @@ export const pt = {
   'hud.working': 'Trabalhando', 'hud.needs-you': 'Esperando você', 'hud.paused': 'Em pausa', 'hud.failed': 'Algo falhou',
   'control.recorded': 'Onde você clica e quais atalhos pressiona são contados ao agente, com uma captura de cada lugar; o texto digitado não é registrado, só a quantidade.',
   'verb.write': 'digitar “{object}”',
+  'approval.title': 'Uma pergunta de permissão no chat espera sua resposta',
+  'wake': 'Palavra de ativação', 'wake.hint': 'Ativada, o modo mãos livres só age no que começa com “agent” ou “assistant”; “pausa”, “sim” e “não” funcionam sempre', 'handsFree.wake': 'Ouvindo: diga “agent, …” para dar uma instrução', 'voice.did.ignored': 'não era para mim, ignorado (comece com “agent”)', 'voice.did.status': '',
 } satisfies Record<keyof typeof zh, string>

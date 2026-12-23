@@ -18,6 +18,7 @@
     { "path": "../../core/system-prompt" },
     { "path": "../../core/tools" },
     { "path": "../../typert/protocol" },
-    { "path": "../speech-to-text" }
+    { "path": "../speech-to-text" },
+    { "path": "../../interaction/user-approval" }
   ]
 }
