@@ -135,8 +135,14 @@ export interface CanvasState {
   readonly attention: CanvasAttention
   /** Things the agent pointed out on the screen for the user, oldest first. */
   readonly pointers: readonly CanvasPointer[]
+  /** In hands-free listening only utterances that address the agent are instructions; control words always act. */
+  readonly wakeWord: boolean
+  /** The agent's latest reply to the user, for reading aloud; null before the first. */
+  readonly lastReply: { readonly at: number; readonly text: string } | null
   /** The agent was paused because the user touched the shared browser while it was working. */
   readonly yielded: boolean
+  /** A permission question the conversation is waiting on, asked outside this tab; null when none is open. */
+  readonly approval: { readonly tool: string; readonly reason: string } | null
   /** What the user did themselves during the latest takeover, one line each; it can be saved as a routine. */
   readonly demonstration: readonly string[]
   /** Routines the user saved, newest first. */
@@ -173,13 +179,20 @@ export interface VoiceInput {
   readonly text?: string
   /** What the user marked on the live view while speaking. */
   readonly mark?: MarkInput
+  /** The utterance was picked up by the open microphone, not spoken into a held one: unless it addresses the agent, only control words act. */
+  readonly handsFree?: boolean
+  /** Language the user speaks, as a hint to recognition, such as `zh` or `en`. */
+  readonly language?: string
 }
 
 /** What was understood and what was done with it. */
 export interface VoiceOutcome {
   readonly heard: string
   /** `nothing`: no speech was recognized. Otherwise the intent that was carried out. */
-  readonly did: 'nothing' | 'pause' | 'resume' | 'allow' | 'decline' | 'take' | 'handBack' | 'ask' | 'tell' | 'run'
+  /** `ignored`: heard by the open microphone and not addressed to the agent. `status`: answered with `reply`. */
+  readonly did: 'nothing' | 'ignored' | 'pause' | 'resume' | 'allow' | 'decline' | 'take' | 'handBack' | 'status' | 'ask' | 'tell' | 'run'
+  /** What to say back to the user, when the utterance is answered at once. */
+  readonly reply?: string
 }
 
 /**

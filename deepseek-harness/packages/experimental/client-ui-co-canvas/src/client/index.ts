@@ -57,6 +57,7 @@ function registerUi(ctx: Context): void {
     editPlan: (index, removed, note) => unwrap(remote.editPlan(index, removed, note)),
     markScreen: (delayMs, locale, defaultQuestion, hold) => unwrap(remote.markScreen(delayMs, locale, defaultQuestion, hold)),
     present: title => unwrap(remote.present(title)),
+    setWakeWord: on => unwrap(remote.setWakeWord(on)),
     saveRoutine: name => unwrap(remote.saveRoutine(name)),
     deleteRoutine: id => unwrap(remote.deleteRoutine(id)),
     runRoutine: id => unwrap(remote.runRoutine(id)),

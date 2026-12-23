@@ -116,6 +116,12 @@ Owner of the shared browser and of the user's marks and control.
 @Remote runRoutine(id: string): void
 
 /**
+ * Choose whether hands-free listening needs the agent to be addressed.
+ * @param on - true to act only on utterances that begin with a word such as "agent".
+ */
+@Remote async setWakeWord(on: boolean): Promise<void>
+
+/**
  * Remove something the agent pointed out.
  * @param id - the pointer.
  */

@@ -22,35 +22,53 @@ export const MAX_TYPED = 4000
 const KEYS = /^[A-Za-z0-9_]+(\+[A-Za-z0-9_]+)*( [A-Za-z0-9_]+(\+[A-Za-z0-9_]+)*){0,19}$/u
 
 /**
- * The `xdotool` arguments that carry out one input.
+ * The `xdotool` invocations that carry out one input, in order.
  * @param input - what to do.
- * @returns the arguments, passed to the program without a shell.
+ * @returns the argument lists, each passed to the program without a shell.
  * @throws Error when a key name holds anything but letters, digits, `_` and `+`, or a number is not finite.
  */
-export function screenInputArgs(input: ScreenInput): string[] {
+export function screenInputArgs(input: ScreenInput): string[][] {
   const at = (value: number): string => {
     if (!Number.isFinite(value)) throw new Error('Coordinates must be numbers')
     return String(Math.round(value))
   }
   switch (input.action) {
-    case 'click': return ['mousemove', at(input.x), at(input.y), 'click', '1']
-    case 'double_click': return ['mousemove', at(input.x), at(input.y), 'click', '--repeat', '2', '--delay', '80', '1']
-    case 'right_click': return ['mousemove', at(input.x), at(input.y), 'click', '3']
-    case 'drag': return ['mousemove', at(input.x), at(input.y), 'mousedown', '1', 'mousemove', at(input.toX), at(input.toY), 'mouseup', '1']
+    case 'click': return [['mousemove', at(input.x), at(input.y), 'click', '1']]
+    case 'double_click': return [['mousemove', at(input.x), at(input.y), 'click', '--repeat', '2', '--delay', '80', '1']]
+    case 'right_click': return [['mousemove', at(input.x), at(input.y), 'click', '3']]
+    case 'drag': return [['mousemove', at(input.x), at(input.y), 'mousedown', '1', 'mousemove', at(input.toX), at(input.toY), 'mouseup', '1']]
     case 'scroll': {
       const notches = Math.max(1, Math.min(30, Math.round(Math.abs(input.amount))))
-      return ['mousemove', at(input.x), at(input.y), 'click', '--repeat', String(notches), '--delay', '20', input.amount < 0 ? '4' : '5']
+      return [['mousemove', at(input.x), at(input.y), 'click', '--repeat', String(notches), '--delay', '20', input.amount < 0 ? '4' : '5']]
     }
-    // `--` ends the options, so text that begins with a dash is typed and not read as one.
-    case 'type': return ['type', '--clearmodifiers', '--delay', '12', '--', input.text.slice(0, MAX_TYPED)]
+    case 'type': {
+      // The program's own typing drops line breaks in many applications, so each line break and tab is
+      // pressed as the key it is, between the runs of text.
+      const calls: string[][] = []
+      for (const part of input.text.slice(0, MAX_TYPED).replace(/\r\n?/gu, '\n').split(/(\n|\t)/u)) {
+        if (part === '') continue
+        if (part !== '\n' && part !== '\t') {
+          // `--` ends the options, so text that begins with a dash is typed and not read as one.
+          calls.push(['type', '--clearmodifiers', '--delay', '12', '--', part])
+          continue
+        }
+        const key = part === '\n' ? 'Return' : 'Tab'
+        const last = calls.at(-1)
+        if (last?.[0] === 'key') last.push(key)
+        else calls.push(['key', '--clearmodifiers', '--delay', '40', '--', key])
+      }
+      return calls
+    }
     case 'key':
       if (!KEYS.test(input.key.trim())) throw new Error('A key is a name such as Return or a combination such as ctrl+s; several are separated by spaces')
-      return ['key', '--clearmodifiers', '--delay', '40', '--', ...input.key.trim().split(' ')]
+      return [['key', '--clearmodifiers', '--delay', '40', '--', ...input.key.trim().split(' ')]]
   }
 }
 
-const run = (args: readonly string[], timeout: number): Promise<{ ok: boolean; error: string }> => new Promise((resolve) => {
-  execFile('xdotool', [...args], { timeout }, (error, _stdout, stderr) => { resolve({ ok: error === null, error: error === null ? '' : stderr.trim() || error.message }) })
+const run = (args: readonly string[], timeout: number): Promise<{ ok: boolean; out: string; error: string }> => new Promise((resolve) => {
+  execFile('xdotool', [...args], { timeout }, (error, stdout, stderr) => {
+    resolve({ ok: error === null, out: stdout.trim(), error: error === null ? '' : stderr.trim() || error.message })
+  })
 })
 
 /**
@@ -63,14 +81,27 @@ export async function screenInputReady(): Promise<boolean> {
 }
 
 /**
+ * The window that has the keyboard.
+ * @returns its X id and title, or undefined when none has it or the display does not say.
+ */
+export async function activeWindow(): Promise<{ id: string; title: string } | undefined> {
+  const id = await run(['getactivewindow'], 3000)
+  if (!id.ok || !/^\d+$/u.test(id.out)) return undefined
+  const title = await run(['getwindowname', id.out], 3000)
+  return { id: id.out, title: title.ok ? title.out : '' }
+}
+
+/**
  * Give the keyboard to a window, so what is typed next goes to it.
  * @param windowId - the window's X id as decimal text.
- * @throws Error when the window cannot be activated.
+ * @returns whether the window manager took the request; a window behind a dialog of its own application does not take the keyboard, and that is not an error.
  */
-export async function focusWindow(windowId: string): Promise<void> {
-  if (!/^\d+$/u.test(windowId)) throw new Error('Not a window id')
-  const result = await run(['windowactivate', '--sync', windowId], 10_000)
-  if (!result.ok) throw new Error(`The window could not be given the keyboard: ${result.error}`)
+export async function focusWindow(windowId: string): Promise<boolean> {
+  if (!/^\d+$/u.test(windowId)) return false
+  const result = await run(['windowactivate', windowId], 3000)
+  // The window manager moves the keyboard a moment after it is asked.
+  await new Promise(resolve => setTimeout(resolve, 150))
+  return result.ok
 }
 
 /**
@@ -79,6 +110,8 @@ export async function focusWindow(windowId: string): Promise<void> {
  * @throws Error when the program fails or the input is malformed.
  */
 export async function sendScreenInput(input: ScreenInput): Promise<void> {
-  const result = await run(screenInputArgs(input), 60_000)
-  if (!result.ok) throw new Error(`The input could not be sent: ${result.error}`)
+  for (const args of screenInputArgs(input)) {
+    const result = await run(args, 60_000)
+    if (!result.ok) throw new Error(`The input could not be sent: ${result.error}`)
+  }
 }

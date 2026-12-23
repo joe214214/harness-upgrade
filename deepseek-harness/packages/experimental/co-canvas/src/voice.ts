@@ -6,11 +6,11 @@
  */
 
 /** What an utterance asks for. */
-export type VoiceIntent = 'pause' | 'resume' | 'allow' | 'decline' | 'take' | 'handBack' | 'ask' | 'tell'
+export type VoiceIntent = 'pause' | 'resume' | 'allow' | 'decline' | 'take' | 'handBack' | 'status' | 'ask' | 'tell'
 
 /** Control phrases, each the whole utterance once trailing politeness and punctuation are dropped. */
-const CONTROL: readonly (readonly [Exclude<VoiceIntent, 'ask' | 'tell'>, RegExp])[] = [
-  ['pause', /^(pause|stop|wait|hold on|hold it|freeze|stop it|暂停|停|停下|停一下|等一下|等等|先别动|别动)$/u],
+const CONTROL: readonly (readonly [Exclude<VoiceIntent, 'ask' | 'tell' | 'status'>, RegExp])[] = [
+  ['pause', /^(pause|stop|wait|hold on|hold it|freeze|stop it|暂停|停|停下|停一下|等一下|等等|先别动|别动|住手)$/u],
   ['resume', /^(resume|continue|go on|carry on|keep going|继续|接着做|接着来|往下做)$/u],
   ['take', /^(take over|let me|i'?ll do it|my turn|我来|让我来|我自己来|交给我)$/u],
   ['handBack', /^(hand back|your turn|you continue|back to you|交还|还给你|你来|你继续)$/u],
@@ -21,6 +21,27 @@ const ALLOW = /^(yes|yeah|yep|ok|okay|allow|allow it|go ahead|do it|approve|conf
 const DECLINE = /^(no|nope|don'?t|do not|decline|deny|cancel|stop|不|不要|不行|别|别点|拒绝|取消|算了)$/u
 
 const QUESTION = /[?？]\s*$|^(what|which|why|how|where|who|when|is|are|does|do|did|can|could|should)\b|吗\s*[。.]?$|什么|为什么|怎么|哪个|哪里|哪儿|多少|是不是|能不能|有没有/u
+
+/** Asking the agent how far it is: answered from the task brief at once, without a model. */
+const STATUS = /^(status|progress|what are you doing|what'?s happening|what is happening|where are you|how far (are you|along)|how is it going|are you done|现在做到哪了?|做到哪了?|进度(如何|怎么样)?|你在(干嘛|干什么|做什么)|做完了吗|好了吗|怎么样了)$/u
+
+/** Words that address the agent in hands-free listening, at the start of an utterance. */
+const WAKE = /^(?:(?:hey|hi|ok|okay|嘿|喂)[\s,，]*)?(?:agent|assistant|computer|deep ?seek|小助手|助手|住手|助理)[\s,，:：.。!！]*/iu
+
+/**
+ * Take the word that addresses the agent off an utterance.
+ * @param text - the transcript.
+ * @returns whether the utterance was addressed to the agent, and what was said after the address.
+ */
+export function addressed(text: string): { readonly addressed: boolean; readonly rest: string } {
+  const trimmed = text.trim()
+  const match = WAKE.exec(trimmed)
+  if (match === null) return { addressed: false, rest: trimmed }
+  const rest = trimmed.slice(match[0].length).trim()
+  // Recognition writes 助手 (assistant) as its homophone 住手 (stop). Followed by more words it is the address; alone it means stop.
+  if (rest === '' && match[0].includes('住手')) return { addressed: false, rest: trimmed }
+  return { addressed: true, rest }
+}
 
 /**
  * Sort one utterance.
@@ -33,6 +54,7 @@ export function voiceIntent(text: string, confirming: boolean): VoiceIntent {
   if (confirming && ALLOW.test(phrase)) return 'allow'
   if (confirming && DECLINE.test(phrase)) return 'decline'
   for (const [intent, pattern] of CONTROL) if (pattern.test(phrase)) return intent
+  if (STATUS.test(phrase.replace(/[?？]+$/u, '').trim())) return 'status'
   return QUESTION.test(text.trim().toLowerCase()) ? 'ask' : 'tell'
 }
 

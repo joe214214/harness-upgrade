@@ -562,7 +562,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       ctx.tools.register(sharePlanTool(() => ''))
       ctx.tools.register(zoomScreenTool(() => Promise.resolve({ text: '', images: [] })))
       ctx.tools.register(showUserTool(() => Promise.resolve('')))
-      ctx.tools.register(desktopInputTool(() => Promise.resolve()))
+      ctx.tools.register(desktopInputTool(() => Promise.resolve({ text: '', images: [] })))
       return Promise.resolve()
     },
     note: 'The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result. `share_plan` shows the plan in the tab, where the user can strike steps out; `zoom_screen` returns an enlarged area as an image, or as a file path on a route without image input. `show_user` boxes a place on the live view with a line of text for the user and changes nothing on the screen. `desktop_input` sends real pointer and key events for applications that ignore the events of the computer-use runtime; it is registered only on Linux with an X display and `xdotool`, with the desktop surface on.',

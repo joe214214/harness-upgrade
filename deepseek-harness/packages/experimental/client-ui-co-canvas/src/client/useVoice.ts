@@ -59,11 +59,14 @@ export function useVoice(options: {
   live.current = { voice, sendMarks, wording, fail }
   const speakingRef = useRef(speaking)
   speakingRef.current = speaking
+  const sayRef = useRef<(text: string) => void>(() => undefined)
 
   const explain = (error: unknown): void => { live.current.fail(error instanceof Error ? error.message : String(error)) }
   const deliver = useCallback(async (input: VoiceInput, quiet: boolean): Promise<VoiceOutcome | undefined> => {
-    const outcome = await live.current.voice(input)
+    const outcome = await live.current.voice({ ...input, language: (document.documentElement.lang || navigator.language).slice(0, 2).toLowerCase() })
     if (outcome.did !== 'nothing' || !quiet) setHeard(live.current.wording(outcome))
+    // An answer the Host gives at once is read aloud like any other.
+    if (outcome.reply !== undefined) sayRef.current(outcome.reply)
     return outcome
   }, [])
 
@@ -81,8 +84,8 @@ export function useVoice(options: {
     listener.start((audioBase64) => {
       busy += 1
       setTalk('working')
-      deliver({ audioBase64 }, true).catch(explain).finally(() => { busy -= 1; if (busy === 0) setTalk('idle') })
-    }, () => typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking).catch((error: unknown) => {
+      deliver({ audioBase64, handsFree: true }, true).catch(explain).finally(() => { busy -= 1; if (busy === 0) setTalk('idle') })
+    }, () => typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking, () => { speechSynthesis.cancel() }).catch((error: unknown) => {
       explain(error)
       setHandsFreeState(false)
     })
@@ -125,6 +128,13 @@ export function useVoice(options: {
       setTalk('idle')
     }
   }
+  const say = (text: string): void => {
+    if (!speakingRef.current || typeof speechSynthesis === 'undefined' || text.trim() === '') return
+    const utterance = new SpeechSynthesisUtterance(text.slice(0, 300))
+    utterance.lang = document.documentElement.lang || navigator.language
+    speechSynthesis.speak(utterance)
+  }
+  sayRef.current = say
   return {
     talk, heard, spoken, handsFree, speaking,
     setHandsFree: (on) => { save('handsFree', on); setHandsFreeState(on) },
@@ -150,11 +160,6 @@ export function useVoice(options: {
         await active.stop().catch(() => undefined)
       }
     },
-    say: (text) => {
-      if (!speakingRef.current || typeof speechSynthesis === 'undefined' || text.trim() === '') return
-      const utterance = new SpeechSynthesisUtterance(text.slice(0, 300))
-      utterance.lang = document.documentElement.lang || navigator.language
-      speechSynthesis.speak(utterance)
-    },
+    say,
   }
 }

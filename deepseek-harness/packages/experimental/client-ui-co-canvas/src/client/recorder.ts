@@ -82,6 +82,9 @@ const START_SECONDS = 0.12
 const END_SECONDS = 0.9
 const MIN_SPEECH_SECONDS = 0.25
 const MAX_SECONDS = 20
+/** To interrupt the computer's own speech, the user must be this much louder than usual, for this long. */
+const BARGE_IN_LOUDER = 2.5
+const BARGE_IN_SECONDS = 0.3
 /** Frames kept from before speech was noticed, so the first syllable is not cut off. */
 const LEAD_FRAMES = 3
 
@@ -113,17 +116,21 @@ export class Segmenter {
     this.active = false
   }
 
+  /** Whether speech is being collected right now. */
+  get hearing(): boolean { return this.active }
+
   /**
    * Take the next frame of samples.
    * @param frame - mono samples in [-1, 1].
+   * @param overSpeech - the computer itself is speaking: only clearly louder and longer speech starts an utterance, so its own voice does not.
    * @returns a finished utterance, or undefined while none has ended.
    */
-  feed(frame: Float32Array): Float32Array | undefined {
+  feed(frame: Float32Array, overSpeech = false): Float32Array | undefined {
     let sum = 0
     for (const value of frame) sum += value * value
     const level = Math.sqrt(sum / Math.max(1, frame.length))
     const seconds = frame.length / this.rate
-    const loud = level > Math.max(SPEECH_FLOOR, this.noise * SPEECH_OVER_NOISE)
+    const loud = level > Math.max(SPEECH_FLOOR, this.noise * SPEECH_OVER_NOISE) * (overSpeech && !this.active ? BARGE_IN_LOUDER : 1)
     if (!this.active) {
       this.lead = [...this.lead, frame].slice(-LEAD_FRAMES)
       if (loud) this.rising += seconds
@@ -131,7 +138,7 @@ export class Segmenter {
         this.rising = 0
         this.noise = this.noise * 0.95 + level * 0.05
       }
-      if (this.rising < START_SECONDS) return undefined
+      if (this.rising < (overSpeech ? BARGE_IN_SECONDS : START_SECONDS)) return undefined
       this.active = true
       this.voiced = this.rising
       this.chunks = this.lead
@@ -163,10 +170,11 @@ export class VoiceListener {
   /**
    * Ask for the microphone and listen until stopped.
    * @param onUtterance - receives each utterance as base64 WAV.
-   * @param muted - true while input must be ignored, as when the computer itself is speaking.
+   * @param speaking - true while the computer itself is speaking.
+   * @param interrupt - called once when the user starts talking over it.
    * @throws DOMException when the user or the browser refuses the microphone.
    */
-  async start(onUtterance: (audioBase64: string) => void, muted: () => boolean): Promise<void> {
+  async start(onUtterance: (audioBase64: string) => void, speaking: () => boolean, interrupt: () => void): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false })
     this.audio = new AudioContext()
     const rate = this.audio.sampleRate
@@ -174,8 +182,10 @@ export class VoiceListener {
     const source = this.audio.createMediaStreamSource(this.stream)
     const tap = this.audio.createScriptProcessor(2048, 1, 1)
     tap.onaudioprocess = (event) => {
-      if (muted()) { segmenter.reset(); return }
-      const utterance = segmenter.feed(new Float32Array(event.inputBuffer.getChannelData(0)))
+      const over = speaking()
+      const utterance = segmenter.feed(new Float32Array(event.inputBuffer.getChannelData(0)), over)
+      // The user talks over the computer: it stops and listens.
+      if (over && segmenter.hearing) interrupt()
       if (utterance !== undefined) onUtterance(toBase64(encodeWave(utterance, rate)))
     }
     source.connect(tap)

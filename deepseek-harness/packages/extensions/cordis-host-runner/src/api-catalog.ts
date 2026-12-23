@@ -789,6 +789,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError when the routine is not saved or no conversation exists to run it in.'],
       },
       {
+        signature: '@Remote async setWakeWord(on: boolean): Promise<void>',
+        description: 'Choose whether hands-free listening needs the agent to be addressed.',
+        parameters: [{ name: 'on', description: 'true to act only on utterances that begin with a word such as "agent".' }],
+      },
+      {
         signature: '@Remote dismissPointer(id: string): void',
         description: 'Remove something the agent pointed out.',
         parameters: [{ name: 'id', description: 'the pointer.' }],
@@ -8253,7 +8258,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CanvasState',
-    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly steps: readonly CanvasStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n    readonly confirmation: CanvasConfirmation | null;\n    readonly plan: CanvasPlan | null;\n    readonly apps: readonly string[];\n    readonly attention: CanvasAttention;\n    readonly pointers: readonly CanvasPointer[];\n    readonly yielded: boolean;\n    readonly demonstration: readonly string[];\n    readonly routines: readonly CanvasRoutine[];\n}',
+    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly steps: readonly CanvasStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n    readonly confirmation: CanvasConfirmation | null;\n    readonly plan: CanvasPlan | null;\n    readonly apps: readonly string[];\n    readonly attention: CanvasAttention;\n    readonly pointers: readonly CanvasPointer[];\n    readonly wakeWord: boolean;\n    readonly lastReply: {\n        readonly at: number;\n        readonly text: string;\n    } | null;\n    readonly yielded: boolean;\n    readonly approval: {\n        readonly tool: string;\n        readonly reason: string;\n    } | null;\n    readonly demonstration: readonly string[];\n    readonly routines: readonly CanvasRoutine[];\n}',
   },
   {
     name: 'CanvasStep',
@@ -14381,11 +14386,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VoiceInput',
-    declaration: 'export interface VoiceInput {\n    readonly audioBase64?: string;\n    readonly text?: string;\n    readonly mark?: MarkInput;\n}',
+    declaration: 'export interface VoiceInput {\n    readonly audioBase64?: string;\n    readonly text?: string;\n    readonly mark?: MarkInput;\n    readonly handsFree?: boolean;\n    readonly language?: string;\n}',
   },
   {
     name: 'VoiceOutcome',
-    declaration: 'export interface VoiceOutcome {\n    readonly heard: string;\n    readonly did: \'nothing\' | \'pause\' | \'resume\' | \'allow\' | \'decline\' | \'take\' | \'handBack\' | \'ask\' | \'tell\' | \'run\';\n}',
+    declaration: 'export interface VoiceOutcome {\n    readonly heard: string;\n    readonly did: \'nothing\' | \'ignored\' | \'pause\' | \'resume\' | \'allow\' | \'decline\' | \'take\' | \'handBack\' | \'status\' | \'ask\' | \'tell\' | \'run\';\n    readonly reply?: string;\n}',
   },
   {
     name: 'VoiceSelection',

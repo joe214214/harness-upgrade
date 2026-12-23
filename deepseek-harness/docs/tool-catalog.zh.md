@@ -1763,7 +1763,7 @@ glob 和 grep 是无条件可用的发现工具，通过 ctx.subprocess spawn �
 
 ### `desktop_input`
 
-Send real pointer and key events to the desktop, exactly as the user's own mouse and keyboard would. Some applications, LibreOffice among them, ignore the typing of the other desktop tools while those report success, and stall while their accessibility tree is read: for such an application look at the screen with a screenshot or zoom_screen, and act with this tool. Points are screen coordinates. Typing and keys go to the window that has the keyboard: bring the window to the front and click where the text belongs first. Typed text may hold tabs and line breaks, which move between the cells of a table or the fields of a form, so a whole table is one call. Check the screen afterwards.
+Act on the desktop: send real pointer and key events, exactly as the user's own mouse and keyboard would, and get back a picture of the window in front afterwards, so no separate screenshot is needed. Points are screen coordinates. Typing and keys go to the window that has the keyboard: click where the text belongs first, or let a dialog you just opened take them. Typed text may hold tabs and line breaks, which move between the cells of a table or the fields of a form, so a whole table is one call. With `then`, one call does a whole keyboard sequence after its action: a shortcut that opens a dialog, the text for it, Tab to the next field, Return. Prefer one such call to one call per key, and prefer shortcuts and Tab to clicking small controls. Look before acting with a window state or zoom_screen; LibreOffice stalls while its accessibility tree is read, so look at it with pictures only.
 
 ```json
 {
@@ -1771,7 +1771,7 @@ Send real pointer and key events to the desktop, exactly as the user's own mouse
   "properties": {
     "action": {
       "type": "string",
-      "description": "What to do.",
+      "description": "What to do first.",
       "enum": [
         "click",
         "double_click",
@@ -1809,6 +1809,22 @@ Send real pointer and key events to the desktop, exactly as the user's own mouse
     "amount": {
       "type": "number",
       "description": "Notches to scroll: positive is down, negative is up."
+    },
+    "then": {
+      "type": "array",
+      "description": "Keyboard steps to carry out right after the action, in order: {\"text\": \"...\"} types, {\"key\": \"...\"} presses. At most 12.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      }
     }
   },
   "required": [

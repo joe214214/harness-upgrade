@@ -43,6 +43,8 @@ export interface CanvasInjected {
   readonly editPlan: (index: number, removed: boolean, note: string) => Promise<void>
   /** After a delay, freeze the screen full screen and mark on it; with `hold`, sent marks wait for the user's words. */
   readonly markScreen: (delayMs: number, locale: string, defaultQuestion: string, hold: boolean) => Promise<ScreenMarkOutcome>
+  /** Choose whether hands-free listening needs the agent to be addressed. */
+  readonly setWakeWord: (on: boolean) => Promise<void>
   /** Tell the Host which window shows this tab, by its title. */
   readonly present: (title: string) => Promise<void>
   /** Keep what the user just did themselves as a routine. */
