@@ -60,7 +60,9 @@ function registerUi(ctx: Context): void {
     setWakeWord: on => unwrap(remote.setWakeWord(on)),
     saveRoutine: name => unwrap(remote.saveRoutine(name)),
     deleteRoutine: id => unwrap(remote.deleteRoutine(id)),
-    runRoutine: id => unwrap(remote.runRoutine(id)),
+    runRoutine: (id, mode) => unwrap(remote.runRoutine(id, mode)),
+    stopRoutine: () => unwrap(remote.stopRoutine()),
+    continueRoutine: () => unwrap(remote.continueRoutine()),
   }
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: CO_CANVAS_ID, kind: 'co-canvas', title: () => t('title'),

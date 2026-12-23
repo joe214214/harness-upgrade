@@ -15,6 +15,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'co-canvas/no-speech': Record<string, never>
     /** A routine was named that is not saved, or there is nothing to save as one. */
     'co-canvas/no-routine': { readonly id: string }
+    /** A routine is already being replayed. */
+    'co-canvas/routine-running': { readonly id: string }
     /** No configured model provider offers the model chosen for side questions. */
     'co-canvas/no-model': { readonly model: string }
     /** The desktop surface is disabled in this composition. */
@@ -147,6 +149,41 @@ export interface CanvasState {
   readonly demonstration: readonly string[]
   /** Routines the user saved, newest first. */
   readonly routines: readonly CanvasRoutine[]
+  /** The routine being replayed, or null. */
+  readonly replay: CanvasReplay | null
+}
+
+/** How a recorded action names its element: a path, what the element says, and its place among elements of the same tag that say the same. */
+export interface ElementPlace {
+  readonly tag: string
+  /** The element's text or value, collapsed and cut to 80 characters. */
+  readonly text: string
+  /** CSS path from the nearest ancestor with an id. */
+  readonly selector: string
+  /** 1-based position among elements with the same tag and text, and how many there were. */
+  readonly nth: number
+  readonly count: number
+}
+
+/** One action of a routine, as it can be done again without a model. */
+export interface RoutineAction {
+  readonly action: 'click' | 'fill' | 'key'
+  readonly place: ElementPlace
+  /** The value filled in or the key pressed; empty for a click and for a password. */
+  readonly value: string
+  /** The field is a password: the replay stops there for the user. */
+  readonly secret: boolean
+}
+
+/** A routine being replayed on the shared browser. */
+export interface CanvasReplay {
+  readonly id: string
+  readonly name: string
+  /** Steps replayed so far, and how many the routine has. */
+  readonly done: number
+  readonly total: number
+  /** `password`: the next step is a password field the user fills in themselves before continuing. */
+  readonly waiting: 'password' | null
 }
 
 /** Something the user taught by doing it once, kept to be run again. */
@@ -154,6 +191,8 @@ export interface CanvasRoutine {
   readonly id: string
   readonly name: string
   readonly steps: readonly string[]
+  /** The steps as they can be replayed exactly; present when every step was done on a page of the shared browser. */
+  readonly actions?: readonly RoutineAction[]
   /** Page the demonstration started on; empty when it was not in the browser. */
   readonly url: string
   readonly at: number

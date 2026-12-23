@@ -33,6 +33,8 @@ export const zh = {
   'verb.write': '输入「{object}」',
   'approval.title': '聊天里有一个权限询问在等你回答',
   'wake': '唤醒词', 'wake.hint': '开着时，免按键只执行以“助手”或 “agent” 开头的话；“暂停”“好”“不要”任何时候都生效', 'handsFree.wake': '正在听：说“助手，……”来下指令', 'voice.did.ignored': '没叫我，已忽略（以“助手”开头）', 'voice.did.status': '',
+  'routine.exact': '原样回放', 'routine.exact.hint': '不经过模型，直接在页面上按你录下的每一步执行；找不到元素时交给 agent 接着做', 'routine.byAgent': '由 agent 重做', 'routine.byAgent.hint': '把步骤描述给 agent，由它按当前页面的情况重做', 'routine.askAgent': '让 agent 做', 'replay.title': '正在回放“{name}”：第 {done} / {total} 步', 'replay.hint': '按你录下的步骤在页面上执行，不经过模型。', 'replay.password': '下一步是密码：请在页面上自己填好，然后点“继续”。', 'replay.stop': '停止', 'replay.continue': '继续',
+  'confirm.routine': '你的流程接下来要{what}', 'say.routine': '你的流程接下来要{action}。说“好”或“不要”。',
 } satisfies Record<string, string>
 
 /** English copy. */
@@ -58,6 +60,8 @@ export const en = {
   'verb.write': 'type “{object}”',
   'approval.title': 'A permission question in the chat is waiting for you',
   'wake': 'Wake word', 'wake.hint': 'When on, hands-free acts only on what begins with “agent” or “assistant”; “pause”, “yes” and “no” always work', 'handsFree.wake': 'Listening: say “agent, …” to give an instruction', 'voice.did.ignored': 'not addressed to me, ignored (begin with “agent”)', 'voice.did.status': '',
+  'routine.exact': 'replays exactly', 'routine.exact.hint': 'Done on the page step by step as you recorded it, without the model; if an element cannot be found, the agent takes over the rest', 'routine.byAgent': 'repeated by the agent', 'routine.byAgent.hint': 'The steps are described to the agent, which repeats them on the page as it is now', 'routine.askAgent': 'Ask agent', 'replay.title': 'Replaying “{name}”: step {done} of {total}', 'replay.hint': 'Done on the page as you recorded it, without the model.', 'replay.password': 'The next step is a password: fill it in on the page yourself, then press Continue.', 'replay.stop': 'Stop', 'replay.continue': 'Continue',
+  'confirm.routine': 'Your routine is about to {what}', 'say.routine': 'Your routine is about to {action}. Say yes or no.',
 } satisfies Record<keyof typeof zh, string>
 
 /** Japanese copy. */
@@ -83,6 +87,8 @@ export const ja = {
   'verb.write': '「{object}」と入力しよ',
   'approval.title': 'チャットで権限の確認があなたの回答を待っています',
   'wake': 'ウェイクワード', 'wake.hint': 'オンのとき、ハンズフリーは「agent」「アシスタント」で始まる発話だけを実行します。「一時停止」「はい」「いいえ」は常に有効です', 'handsFree.wake': '聞いています：「agent、…」と話しかけてください', 'voice.did.ignored': '呼びかけがないため無視しました（「agent」で始めてください）', 'voice.did.status': '',
+  'routine.exact': 'そのまま再生', 'routine.exact.hint': 'モデルを使わず、記録した手順どおりにページ上で実行します。要素が見つからない場合は残りをエージェントが引き継ぎます', 'routine.byAgent': 'エージェントが再実行', 'routine.byAgent.hint': '手順をエージェントに伝え、現在のページに合わせて再実行させます', 'routine.askAgent': 'エージェントに任せる', 'replay.title': '「{name}」を再生中：{total} ステップ中 {done}', 'replay.hint': '記録した手順どおりに、モデルを使わずページ上で実行しています。', 'replay.password': '次はパスワードです。ページ上でご自身で入力してから「続行」を押してください。', 'replay.stop': '停止', 'replay.continue': '続行',
+  'confirm.routine': 'ルーティンは次に{what}うとしています', 'say.routine': 'ルーティンは次に{action}うとしています。「はい」か「いいえ」と言ってください。',
 } satisfies Record<keyof typeof zh, string>
 
 /** Spanish copy. */
@@ -108,6 +114,8 @@ export const es = {
   'verb.write': 'escribir «{object}»',
   'approval.title': 'Una pregunta de permiso en el chat espera tu respuesta',
   'wake': 'Palabra de activación', 'wake.hint': 'Activada, manos libres solo actúa sobre lo que empieza por «agent» o «assistant»; «pausa», «sí» y «no» funcionan siempre', 'handsFree.wake': 'Escuchando: di «agent, …» para dar una instrucción', 'voice.did.ignored': 'no iba dirigido a mí, ignorado (empieza por «agent»)', 'voice.did.status': '',
+  'routine.exact': 'se reproduce tal cual', 'routine.exact.hint': 'Se hace en la página paso a paso como lo grabaste, sin el modelo; si no se encuentra un elemento, el agente continúa con el resto', 'routine.byAgent': 'la repite el agente', 'routine.byAgent.hint': 'Los pasos se le describen al agente, que los repite en la página tal como está ahora', 'routine.askAgent': 'Pedir al agente', 'replay.title': 'Reproduciendo «{name}»: paso {done} de {total}', 'replay.hint': 'Se hace en la página como lo grabaste, sin el modelo.', 'replay.password': 'El siguiente paso es una contraseña: escríbela tú en la página y pulsa Continuar.', 'replay.stop': 'Detener', 'replay.continue': 'Continuar',
+  'confirm.routine': 'Tu rutina está a punto de {what}', 'say.routine': 'Tu rutina está a punto de {action}. Di sí o no.',
 } satisfies Record<keyof typeof zh, string>
 
 /** French copy. */
@@ -133,6 +141,8 @@ export const fr = {
   'verb.write': 'saisir « {object} »',
   'approval.title': 'Une demande d’autorisation dans le chat attend votre réponse',
   'wake': 'Mot d’activation', 'wake.hint': 'Activé, le mode mains libres n’agit que sur ce qui commence par « agent » ou « assistant » ; « pause », « oui » et « non » fonctionnent toujours', 'handsFree.wake': 'À l’écoute : dites « agent, … » pour donner une instruction', 'voice.did.ignored': 'pas adressé à moi, ignoré (commencez par « agent »)', 'voice.did.status': '',
+  'routine.exact': 'rejouée à l’identique', 'routine.exact.hint': 'Exécutée sur la page étape par étape comme vous l’avez enregistrée, sans le modèle ; si un élément est introuvable, l’agent reprend la suite', 'routine.byAgent': 'répétée par l’agent', 'routine.byAgent.hint': 'Les étapes sont décrites à l’agent, qui les répète sur la page telle qu’elle est', 'routine.askAgent': 'Demander à l’agent', 'replay.title': 'Relecture de « {name} » : étape {done} sur {total}', 'replay.hint': 'Exécutée sur la page comme vous l’avez enregistrée, sans le modèle.', 'replay.password': 'L’étape suivante est un mot de passe : saisissez-le vous-même sur la page, puis appuyez sur Continuer.', 'replay.stop': 'Arrêter', 'replay.continue': 'Continuer',
+  'confirm.routine': 'Votre routine s’apprête à {what}', 'say.routine': 'Votre routine s’apprête à {action}. Dites oui ou non.',
 } satisfies Record<keyof typeof zh, string>
 
 /** German copy. */
@@ -158,6 +168,8 @@ export const de = {
   'verb.write': '„{object}“ tippen',
   'approval.title': 'Im Chat wartet eine Berechtigungsfrage auf Ihre Antwort',
   'wake': 'Aktivierungswort', 'wake.hint': 'Wenn aktiv, reagiert Freihändig nur auf Sätze, die mit „agent“ oder „assistant“ beginnen; „Pause“, „Ja“ und „Nein“ wirken immer', 'handsFree.wake': 'Höre zu: Sagen Sie „agent, …“ für eine Anweisung', 'voice.did.ignored': 'nicht an mich gerichtet, ignoriert (mit „agent“ beginnen)', 'voice.did.status': '',
+  'routine.exact': 'wird exakt abgespielt', 'routine.exact.hint': 'Wird Schritt für Schritt wie aufgezeichnet auf der Seite ausgeführt, ohne das Modell; wird ein Element nicht gefunden, übernimmt der Agent den Rest', 'routine.byAgent': 'vom Agenten wiederholt', 'routine.byAgent.hint': 'Die Schritte werden dem Agenten beschrieben, der sie auf der aktuellen Seite wiederholt', 'routine.askAgent': 'Agent fragen', 'replay.title': '„{name}“ wird abgespielt: Schritt {done} von {total}', 'replay.hint': 'Wird wie aufgezeichnet auf der Seite ausgeführt, ohne das Modell.', 'replay.password': 'Der nächste Schritt ist ein Passwort: Geben Sie es selbst auf der Seite ein und drücken Sie dann Weiter.', 'replay.stop': 'Stoppen', 'replay.continue': 'Weiter',
+  'confirm.routine': 'Ihr Ablauf will als Nächstes {what}', 'say.routine': 'Ihr Ablauf will als Nächstes {action}. Sagen Sie Ja oder Nein.',
 } satisfies Record<keyof typeof zh, string>
 
 /** Russian copy. */
@@ -183,6 +195,8 @@ export const ru = {
   'verb.write': 'ввести «{object}»',
   'approval.title': 'В чате ждёт ответа запрос разрешения',
   'wake': 'Слово активации', 'wake.hint': 'Если включено, режим «без рук» выполняет только фразы, начинающиеся с «agent» или «assistant»; «пауза», «да» и «нет» действуют всегда', 'handsFree.wake': 'Слушаю: скажите «agent, …», чтобы дать указание', 'voice.did.ignored': 'обращено не ко мне, пропущено (начните с «agent»)', 'voice.did.status': '',
+  'routine.exact': 'воспроизводится точно', 'routine.exact.hint': 'Выполняется на странице шаг за шагом, как вы записали, без модели; если элемент не найден, остальное делает агент', 'routine.byAgent': 'повторяет агент', 'routine.byAgent.hint': 'Шаги описываются агенту, и он повторяет их на странице в её нынешнем виде', 'routine.askAgent': 'Поручить агенту', 'replay.title': 'Воспроизведение «{name}»: шаг {done} из {total}', 'replay.hint': 'Выполняется на странице так, как вы записали, без модели.', 'replay.password': 'Следующий шаг — пароль: введите его на странице сами и нажмите «Продолжить».', 'replay.stop': 'Стоп', 'replay.continue': 'Продолжить',
+  'confirm.routine': 'Ваш сценарий собирается {what}', 'say.routine': 'Ваш сценарий собирается {action}. Скажите «да» или «нет».',
 } satisfies Record<keyof typeof zh, string>
 
 /** Portuguese copy. */
@@ -208,4 +222,6 @@ export const pt = {
   'verb.write': 'digitar “{object}”',
   'approval.title': 'Uma pergunta de permissão no chat espera sua resposta',
   'wake': 'Palavra de ativação', 'wake.hint': 'Ativada, o modo mãos livres só age no que começa com “agent” ou “assistant”; “pausa”, “sim” e “não” funcionam sempre', 'handsFree.wake': 'Ouvindo: diga “agent, …” para dar uma instrução', 'voice.did.ignored': 'não era para mim, ignorado (comece com “agent”)', 'voice.did.status': '',
+  'routine.exact': 'reproduzida exatamente', 'routine.exact.hint': 'Feita na página passo a passo como você gravou, sem o modelo; se um elemento não for encontrado, o agente assume o resto', 'routine.byAgent': 'repetida pelo agente', 'routine.byAgent.hint': 'Os passos são descritos ao agente, que os repete na página como ela está agora', 'routine.askAgent': 'Pedir ao agente', 'replay.title': 'Reproduzindo “{name}”: passo {done} de {total}', 'replay.hint': 'Feita na página como você gravou, sem o modelo.', 'replay.password': 'O próximo passo é uma senha: preencha você mesmo na página e pressione Continuar.', 'replay.stop': 'Parar', 'replay.continue': 'Continuar',
+  'confirm.routine': 'Sua rotina está prestes a {what}', 'say.routine': 'Sua rotina está prestes a {action}. Diga sim ou não.',
 } satisfies Record<keyof typeof zh, string>

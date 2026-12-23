@@ -115,7 +115,16 @@ export function parseToolbarMessage(payload: string): OverlayMessage | undefined
     case 'touch': return { type: 'touch' }
     case 'did':
       if ((m.action !== 'click' && m.action !== 'fill' && m.action !== 'key') || typeof m.what !== 'string' || typeof m.value !== 'string') return undefined
-      return { type: 'did', action: m.action, what: m.what.slice(0, 120), value: m.secret === true ? '' : m.value.slice(0, 200), secret: m.secret === true }
+      {
+        const p = m.place as Record<string, unknown> | null | undefined
+        const place = p != null && typeof p.tag === 'string' && typeof p.text === 'string' && typeof p.selector === 'string' && num(p.nth) && num(p.count)
+          ? { tag: p.tag.slice(0, 40), text: p.text.slice(0, 80), selector: p.selector.slice(0, 600), nth: p.nth, count: p.count }
+          : undefined
+        return {
+          type: 'did', action: m.action, what: m.what.slice(0, 120), value: m.secret === true ? '' : m.value.slice(0, 200), secret: m.secret === true,
+          ...place === undefined ? {} : { place },
+        }
+      }
     case 'mark': {
       const r = m.rect as Record<string, unknown> | null | undefined
       if ((m.shape !== 'box' && m.shape !== 'point') || typeof m.note !== 'string' || r == null) return undefined

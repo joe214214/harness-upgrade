@@ -30,7 +30,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import sharp from 'sharp'
 import CoCanvas, {
   APP_BLOCKED, APP_UNASKED, DECLINED, OWN_WINDOW, REWOUND, SHELL_INPUT, desktopInputTool, realInputOnly, screenInputsOf, screenInputArgs, SIDE_SYSTEM, SharedBrowser, SharedDesktop, actionApp, appKey, desktopAim, drivesScreen, attentionOf, demonstrationLines, describeTarget, marksMessage,
-  InputDigest, Xi2Reader, actionSummary, addressed, mergePlan, newPlan, parseKeymap, parseSnapshot, routineMessage, routineNamed, voiceIntent,
+  InputDigest, Xi2Reader, actionSummary, addressed, findPlace, replayHandover, mergePlan, newPlan, parseKeymap, parseSnapshot, routineMessage, routineNamed, voiceIntent,
 } from '../src/index.ts'
 import type { ScreenInput } from '../src/index.ts'
 import type { CanvasFrame, CanvasMark, CanvasState, MarkInput } from '../src/types.ts'
@@ -1301,6 +1301,117 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     expect((await settled(canvas, s => s.control === 'agent')).yielded).toBe(false)
   }, 60_000)
 
+  it('replays a routine on the page exactly, without the agent: finds moved elements, stops for a password, asks before a risky step, and hands over what it cannot find', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent, steered } = steeredAgent(ctx)
+    const page = canvas.browser.page!
+    const form = (extra = '') => `<title>Order</title>${extra}<a href="#reports" id="rep">Reports</a> <label>Quarter <input id="q"></label> <label>Password <input id="p" type="password"></label>
+      <div><button onclick="window.picked=(window.picked||'')+'A'">Choose</button></div><div><button onclick="window.picked=(window.picked||'')+'B'">Choose</button></div>
+      <button id="go" onclick="window.sent=document.getElementById('q').value">Submit order</button>`
+    await page.setContent(form())
+    await page.waitForTimeout(1500)
+    await call('read', {}, agent)
+    // The user shows it once.
+    canvas.setControl('human')
+    await settled(canvas, s => s.control === 'human')
+    await page.waitForTimeout(300)
+    await page.click('#rep')
+    await page.fill('#q', 'Q3')
+    await page.locator('button', { hasText: 'Choose' }).nth(1).click()
+    await page.fill('#p', 'hunter2')
+    await page.click('#go')
+    await settled(canvas, s => s.demonstration.length === 5)
+    const routine = await canvas.saveRoutine('Quarterly order')
+    expect(routine.actions?.map(a => [a.action, a.place.tag, a.place.text, a.value, a.secret])).toEqual([
+      ['click', 'a', 'Reports', '', false], ['fill', 'input', '', 'Q3', false], ['click', 'button', 'Choose', '', false], ['fill', 'input', '', '', true], ['click', 'button', 'Submit order', '', false],
+    ])
+    expect(routine.actions?.[2]!.place).toMatchObject({ nth: 2, count: 2 })
+    expect(JSON.stringify(routine)).not.toContain('hunter2')
+    canvas.setControl('agent')
+    // A fresh page with the same controls in other places: a banner pushes everything down and the ids of two buttons are gone.
+    await page.setContent(form('<p>New banner</p>').replace('id="go" ', ''))
+    await page.waitForTimeout(1500)
+    // What the demonstration itself left on the window is cleared, so only the replay's effects are seen.
+    await page.evaluate(() => { const w = window as unknown as { picked?: string; sent?: string }; delete w.picked; delete w.sent })
+    const state = watch(canvas)
+    await until(() => state())
+    const before = steered.length
+    canvas.runRoutine(routine.id)
+    expect(() => { canvas.runRoutine(routine.id) }).toThrowError(expect.objectContaining({ code: 'co-canvas/routine-running' }))
+    // It stops at the password for the user, who has the page meanwhile.
+    const waiting = await until(() => (state()?.replay?.waiting === 'password' ? state() : undefined))
+    expect(waiting).toMatchObject({ control: 'human', replay: { name: 'Quarterly order', done: 3, total: 5 } })
+    expect(await page.evaluate(() => [location.hash, (document.getElementById('q') as HTMLInputElement).value, (window as unknown as { picked: string }).picked])).toEqual(['#reports', 'Q3', 'B'])
+    await page.fill('#p', 'another-secret')
+    canvas.continueRoutine()
+    // The agent is paused meanwhile, and the live view still follows the page, so the user sees what they are about to allow.
+    const live = new AbortController()
+    const frames = canvas.frames(live.signal)[Symbol.asyncIterator]()
+    expect((await Promise.race([frames.next(), new Promise<'held'>((resolve) => { setTimeout(() => { resolve('held') }, 4000) })]))).not.toBe('held')
+    live.abort()
+    // The last step submits an order: it waits for the user with a box on the button, found by its text now that its id is gone.
+    const held = await until(() => state()?.confirmation)
+    const button = (await page.locator('button', { hasText: 'Submit order' }).boundingBox())!
+    expect(held).toMatchObject({ kind: 'irreversible', tool: 'routine', verb: 'click', object: 'Submit order', rect: { x: button.x, y: button.y } })
+    expect(await page.evaluate(() => (window as unknown as { sent?: string }).sent)).toBeUndefined()
+    canvas.decide(held.id, 'allow')
+    await until(() => (state()?.replay === null ? state() : undefined))
+    expect(await page.evaluate(() => (window as unknown as { sent?: string }).sent)).toBe('Q3')
+    // No model was asked for anything, and the replay's own clicks are not a new demonstration.
+    expect(steered).toHaveLength(before)
+    expect((await settled(canvas, s => s.control === 'agent')).demonstration.some(line => line.includes('another-secret'))).toBe(false)
+    // The agent learns at its next step what was done on the page.
+    const told = reason(await call('browser_click', {}, agent))
+    expect(told).toContain('The user ran their routine "Quarterly order" on the page. Done exactly as they recorded it:')
+    expect(told).toContain('2. filled in text box "Quarter" with "Q3"')
+    // On a page where a step's element is gone, the replay does what it can and gives the rest to the agent.
+    await page.setContent(form().replace('<a href="#reports" id="rep">Reports</a>', '<a href="#reports" id="rep">Reports</a><p>no quarter field here</p>').replace('<label>Quarter <input id="q"></label>', ''))
+    await page.waitForTimeout(1500)
+    canvas.runRoutine(routine.id)
+    await vi.waitFor(() => { expect(steered.length).toBe(before + 1) }, { timeout: 15_000 })
+    const handed = steered.at(-1)!.content.map(b => (b.type === 'text' ? b.text : '')).join('')
+    expect(handed).toContain('Its first step was replayed on the page exactly as recorded.')
+    expect(handed).toContain('Step 2 was not replayed: its element could not be found on the page as it is now')
+    expect(handed).toContain('3. clicked button "Choose"')
+    expect((await settled(canvas, s => s.replay === null && s.control === 'agent')).replay).toBeNull()
+    // Asked for by name, the agent repeats it instead.
+    canvas.runRoutine(routine.id, 'agent')
+    expect(steered.at(-1)!.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('<user_routine>\nThe user asks you to run "Quarterly order"')
+  }, 90_000)
+
+  it('types through the live view in the order the keys were pressed, and names a list without its options', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const page = canvas.browser.page!
+    await page.setContent('<label>Team <select id="team"><option>Design</option><option>Platform</option></select></label> <input id="w" autofocus>')
+    await page.waitForTimeout(1500)
+    await call('read', {}, agent)
+    canvas.setControl('human')
+    await settled(canvas, s => s.control === 'human')
+    await page.waitForTimeout(300)
+    await page.focus('#w')
+    // Sent without waiting for one another, as fast typing does.
+    await Promise.all([...'2026-W52 shipped the replay engine'].map(text => canvas.input({ type: 'text', text })))
+    expect(await page.inputValue('#w')).toBe('2026-W52 shipped the replay engine')
+    await page.focus('#team')
+    await canvas.input({ type: 'key', key: 'ArrowDown' })
+    expect((await settled(canvas, s => s.demonstration.some(line => line.includes('list')))).demonstration.find(line => line.includes('list'))).toBe('filled in list "Team" with "Platform"')
+  }, 60_000)
+
+  it('finds a recorded element by its path, or by what it says when the path no longer leads to it, and not at all when it cannot be told apart', async () => {
+    const { canvas } = await setup()
+    const page = canvas.browser.page!
+    await page.setContent('<div id="box"><button>Save</button><button>Send</button></div><p><button>Send</button></p>')
+    const id = async (place: Parameters<typeof findPlace>[1]) => (await findPlace(page, place))?.evaluate(el => `${el.parentElement!.tagName}:${el.textContent}`)
+    expect(await id({ tag: 'button', text: 'Save', selector: '#box > button:nth-of-type(1)', nth: 1, count: 1 })).toBe('DIV:Save')
+    // The path leads to another element now: the text decides.
+    expect(await id({ tag: 'button', text: 'Send', selector: '#box > button:nth-of-type(1)', nth: 2, count: 2 })).toBe('P:Send')
+    // One more "Send" than when it was recorded: no guess is made.
+    expect(await id({ tag: 'button', text: 'Send', selector: '#gone', nth: 1, count: 1 })).toBeUndefined()
+    expect(await id({ tag: 'button', text: 'Delete', selector: '#gone', nth: 1, count: 1 })).toBeUndefined()
+    expect(replayHandover('Export', ['clicked link "A"', 'clicked button "B"'], 0, 'the page is different.')).toContain('Its first 0 steps were replayed on the page exactly as recorded (none could be).')
+  }, 60_000)
+
   it('notes what the user does in the browser while the agent is idle, without pausing anything, and tells the agent at its next step', async () => {
     const { ctx, canvas, call } = await setup()
     const { agent } = steeredAgent(ctx)
@@ -1344,11 +1455,19 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     expect(routine).toMatchObject({ name: 'Export report', steps: ['clicked link "Reports"', 'filled in text box "Quarter" with "Q3"', 'clicked button "Export"'] })
     const saved = await settled(canvas, s => s.routines.length === 1)
     expect(saved.demonstration).toEqual([])
+    // Said by name, it is replayed on the page as recorded; the agent is not asked.
+    await page.fill('#q', '')
     expect(await canvas.voice({ text: 'Run export report' }, new AbortController().signal)).toEqual({ heard: 'Run export report', did: 'run' })
-    const message = steered.at(-1)!.content.map(b => (b.type === 'text' ? b.text : '')).join('')
-    expect(message).toContain('<user_routine>')
-    expect(message).toContain('2. filled in text box "Quarter" with "Q3"')
-    expect((await settled(canvas, s => s.control === 'agent')).routines[0]!.id).toBe(routine.id)
+    await settled(canvas, s => s.replay !== null || s.control === 'agent')
+    const back = await vi.waitFor(async () => {
+      const now = await settled(canvas, () => true)
+      if (now.replay !== null) throw new Error('still replaying')
+      return now
+    }, { timeout: 15_000 })
+    expect(back.routines[0]!.id).toBe(routine.id)
+    expect(await page.inputValue('#q')).toBe('Q3')
+    expect(steered).toHaveLength(0)
+    canvas.setControl('agent')
     // A pointer belongs to the page it was drawn on.
     await call('show_user', { text: 'Here', target: '#go' }, agent)
     await settled(canvas, s => s.pointers.length === 1)

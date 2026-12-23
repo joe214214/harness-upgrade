@@ -50,8 +50,12 @@ export interface CanvasInjected {
   /** Keep what the user just did themselves as a routine. */
   readonly saveRoutine: (name: string) => Promise<CanvasRoutine>
   readonly deleteRoutine: (id: string) => Promise<void>
-  /** Ask the agent to repeat a saved routine. */
-  readonly runRoutine: (id: string) => Promise<void>
+  /** Run a saved routine: replayed on the page exactly when it can be, or repeated by the agent with `agent`. */
+  readonly runRoutine: (id: string, mode?: 'replay' | 'agent') => Promise<void>
+  /** Stop the routine being replayed. */
+  readonly stopRoutine: () => Promise<void>
+  /** Go on after the user filled in a password the replay stopped for. */
+  readonly continueRoutine: () => Promise<void>
 }
 
 declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {

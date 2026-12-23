@@ -104,7 +104,7 @@ export function Hud({ host, state, voice, setControl, decide, answer, pointAndTa
     </div>
     {state?.brief != null && state.brief.goal !== '' && <div className={css.hudGoal} title={state.brief.goal}>{state.brief.goal}</div>}
     {confirmation !== null && <div className={css.hudAsk} role="alertdialog" aria-label={t(confirmation.kind === 'app' ? 'confirm.appTitle' : 'confirm.riskTitle')}>
-      <strong>{confirmation.kind === 'app' ? t('confirm.app', { app: confirmation.app ?? '' }) : t('confirm.wants', { what: t(`verb.${confirmation.verb}`, { object: confirmation.object }) })}</strong>
+      <strong>{confirmation.kind === 'app' ? t('confirm.app', { app: confirmation.app ?? '' }) : t(confirmation.tool === 'routine' ? 'confirm.routine' : 'confirm.wants', { what: t(`verb.${confirmation.verb}`, { object: confirmation.object }) })}</strong>
       {confirmation.kind !== 'app' && <span className={css.confirmHint}>{t('confirm.undo')}</span>}
       <div className={css.group}>
         <Button size="sm" variant="primary" onClick={() => { decide(confirmation.id, 'allow') }}>{t('confirm.allow')}</Button>
@@ -119,6 +119,7 @@ export function Hud({ host, state, voice, setControl, decide, answer, pointAndTa
       <strong>{t('approval.title')}</strong>
       <span className={css.confirmHint}>{state.approval.tool}{state.approval.reason === '' ? '' : ` — ${state.approval.reason}`}</span>
     </div>}
+    {state?.replay != null && <div className={css.hudGoal}>{t('replay.title', { name: state.replay.name, done: String(state.replay.done), total: String(state.replay.total) })}{state.replay.waiting === 'password' ? ` — ${t('replay.password')}` : ''}</div>}
     {confirmation === null && question === null && pointer !== undefined && <div className={css.hudGoal}>{t('pointers.title')}: {pointer.text}</div>}
     <div className={css.hudRow}>
       {!voice.handsFree && <Button size="sm" variant={voice.talk === 'listening' ? 'primary' : 'outline'} disabled={voice.talk === 'working'} aria-pressed={voice.talk === 'listening'}
