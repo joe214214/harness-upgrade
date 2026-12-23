@@ -89,6 +89,12 @@ Owner of the shared browser and of the user's marks and control.
 @Remote async voice(input: VoiceInput, signal: AbortSignal): Promise<VoiceOutcome>
 
 /**
+ * Tell the Host the title of the window that shows this tab, so the user's clicks in it are not taken for a demonstration.
+ * @param title - the document's title.
+ */
+@Remote present(title: string): void
+
+/**
  * Keep what the user did during the latest takeover as a routine that can be run again.
  * @param name - what the user calls it.
  * @returns the saved routine.

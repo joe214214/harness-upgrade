@@ -40,11 +40,17 @@ import { describeMark, marksMessage } from './marks.ts'
 import { BRIEF_SYSTEM, TaskBriefTracker, parseBriefSummary } from './brief.ts'
 import { StepHistory, describeArgs } from './history.ts'
 import { askSide, listChoices, resolveChoice } from './sidecar.ts'
-import { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, actionSummary, attentionOf, mergePlan, newPlan, planEditMessage } from './oversight.ts'
+import {
+  APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, OWN_WINDOW, REAL_INPUT_APPS, SHELL_INPUT, actionApp, realInputOnly, actionSummary, appKey, attentionOf, drivesScreen, mergePlan, newPlan, planEditMessage,
+} from './oversight.ts'
 import { looksIrreversible } from './history.ts'
 import { demonstrationLines, routineMessage, routineNamed, routineSteps, voiceIntent, voiceMessage } from './voice.ts'
 import type { Deed } from './voice.ts'
 import { parseSnapshot } from './refs.ts'
+import { watchInput } from './input-watch.ts'
+import { focusWindow, screenInputReady, sendScreenInput } from './screen-input.ts'
+import type { ScreenInput } from './screen-input.ts'
+import type { InputAct, InputWatch } from './input-watch.ts'
 import type { SnapshotElement } from './refs.ts'
 import type { SideModels } from './sidecar.ts'
 import type {
@@ -64,8 +70,12 @@ export { SIDE_SYSTEM, askSide, listChoices, resolveChoice } from './sidecar.ts'
 export { demonstrationLines, routineMessage, routineNamed, routineSteps, voiceIntent, voiceMessage } from './voice.ts'
 export type { Deed, Routine, VoiceIntent } from './voice.ts'
 export { isSnapshotRef, parseSnapshot } from './refs.ts'
+export { InputDigest, Xi2Reader, parseKeymap, watchInput } from './input-watch.ts'
+export { MAX_TYPED, focusWindow, screenInputArgs, screenInputReady, sendScreenInput } from './screen-input.ts'
+export type { ScreenInput } from './screen-input.ts'
+export type { InputAct, InputWatch, RawInput } from './input-watch.ts'
 export type { SnapshotElement } from './refs.ts'
-export { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, appName, attentionOf, mergePlan, newPlan, planEditMessage, actionSummary } from './oversight.ts'
+export { APP_BLOCKED, APP_UNASKED, BLOCKED_APPS, DECLINED, actionApp, appName, attentionOf, mergePlan, newPlan, planEditMessage, actionSummary, SHELL_INPUT, appKey, drivesScreen, OWN_WINDOW, REAL_INPUT_APPS, realInputOnly } from './oversight.ts'
 export type { SideModels, SideRequest } from './sidecar.ts'
 export { SharedDesktop, actionWindow, desktopAim, markSvg, openCuaDriver, windowAt } from './desktop.ts'
 export type { DesktopAim, DesktopCapture, DesktopDriver, DesktopShot, DesktopToolResult, SharedDesktopOptions } from './desktop.ts'
@@ -171,6 +181,21 @@ export interface Config {
   blockedApps: string
   /** Pause the agent when the user presses a mouse button, a key or the wheel in the shared browser's own window while it works. */
   yieldOnInput: boolean
+  /**
+   * While the user holds control with the desktop surface on, tell the agent what they did on the desktop: where they clicked,
+   * which shortcuts and named keys they pressed, and how many characters they typed, never which.
+   */
+  recordDesktop: boolean
+  /**
+   * Regular expression matching the names of tools that run shell commands. A command through one of them that would
+   * synthesize mouse or keyboard input or rearrange windows is refused; empty lets every command through.
+   */
+  shellTools: string
+  /**
+   * Regular expression of applications, by lower-case name, that only react to real input. Where `desktop_input` is on offer, the
+   * computer-use runtime's typing, keys, menu calls and accessibility-tree reads on their windows are refused with a pointer to it; empty refuses none.
+   */
+  realInputApps: string
 }
 
 /** Model-facing reason for a browser or desktop action that was chosen before the user's latest input. */
@@ -180,7 +205,7 @@ export const STALE_ACTION = 'This action was not run: the user acted on the scre
 export const BROWSER_DOWN = 'The shared browser failed to start, so browser tools cannot run. Do not start a browser yourself; tell the user it failed to start and show this error:'
 
 /** Text of a delivery that only brings the crops of marks a refusal already described. */
-export const CARRIED_CROPS = '<user_marks>\nScreenshots of the marks described in your refused browser action, each with the mark drawn in red.\n</user_marks>'
+export const CARRIED_CROPS = '<user_marks>\nScreenshots that go with your refused action: the user\'s marks and the places they clicked, each drawn in red.\n</user_marks>'
 
 /** Result of one `ask_user_to_mark` call. */
 export interface AskResult {
@@ -221,6 +246,12 @@ interface OpenConfirmation {
   readonly settle: (how: Settled) => void
 }
 
+/** Name of the tool that sends real pointer and key events to the desktop. */
+export const SCREEN_INPUT_TOOL = 'desktop_input'
+
+/** Default pattern of tools that run shell commands. */
+export const SHELL_TOOLS = '^(bash|shell|sh|exec|run_command|execute_command|terminal_send|terminal_open|powershell)$'
+
 /** Most side answers kept for the panel. */
 const MAX_ANSWERS = 50
 
@@ -228,10 +259,20 @@ const MAX_ANSWERS = 50
 const MAX_DEEDS = 40
 const MAX_POINTERS = 5
 const MAX_ROUTINES = 30
+const MAX_OWN_TITLES = 8
+
+/** How often the window in front is looked up where the user's input cannot be observed. */
+const FRONT_WINDOW_INTERVAL_MS = 1000
 
 /** Input on the page counts as the agent's for this long after a browser tool starts, and after it returns. */
 const ACTING_LIMIT_MS = 30_000
 const ACTING_GRACE_MS = 700
+
+/** The computer-use runtime's tools that type, press keys, call menus or read a window's accessibility tree. */
+const RUNTIME_KEYS_AND_TREE = /^(cua_driver_native__|mcp__cua-driver-mcp__)(type_text|press_key|hotkey|set_value|invoke_menu|get_window_state)$/u
+
+/** Tools that end an application. */
+const ENDS_APP = /^(kill_app|quit_app|close_app|terminate_app)$/u
 
 /** Half the edge of the box drawn around a desktop action's point, in screen points. */
 const POINT_BOX = 22
@@ -305,6 +346,62 @@ export function sharePlanTool(share: (steps: readonly string[], current: number 
     execute: (args, exec) => Promise.resolve(share(args.steps, args.current, exec)),
     presentCall(args): GenericCallView {
       return { card: 'generic', title: `Share a plan of ${args.steps.length} steps`, kind: 'other' }
+    },
+  })
+}
+
+/**
+ * The `desktop_input` tool definition.
+ * @param send - carries out one input on the screen.
+ * @returns the tool, ready to register.
+ */
+export function desktopInputTool(send: (input: ScreenInput) => Promise<void>): ToolDefinition {
+  return defineTool({
+    name: SCREEN_INPUT_TOOL,
+    description: 'Send real pointer and key events to the desktop, exactly as the user\'s own mouse and keyboard would. '
+      + 'Some applications, LibreOffice among them, ignore the typing of the other desktop tools while those report success, and stall while their accessibility tree is read: '
+      + 'for such an application look at the screen with a screenshot or zoom_screen, and act with this tool. '
+      + 'Points are screen coordinates. Typing and keys go to the window that has the keyboard: bring the window to the front and click where the text belongs first. '
+      + 'Typed text may hold tabs and line breaks, which move between the cells of a table or the fields of a form, so a whole table is one call. Check the screen afterwards.',
+    parameters: {
+      action: { type: 'string', required: true, enum: ['click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'drag'], description: 'What to do.' },
+      x: { type: 'number', description: 'Screen x of the click, the scroll, or the start of the drag.' },
+      y: { type: 'number', description: 'Screen y of the click, the scroll, or the start of the drag.' },
+      to_x: { type: 'number', description: 'Screen x where the drag ends.' },
+      to_y: { type: 'number', description: 'Screen y where the drag ends.' },
+      text: { type: 'string', description: 'Text to type; tabs and line breaks are pressed as Tab and Enter.' },
+      key: { type: 'string', description: 'Key or combination such as Return, Escape, ctrl+s, shift+Tab; several in order are separated by spaces.' },
+      amount: { type: 'number', description: 'Notches to scroll: positive is down, negative is up.' },
+    },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+    async execute(args) {
+      const point = (): { x: number; y: number } => {
+        if (typeof args.x !== 'number' || typeof args.y !== 'number') throw new Error(`${args.action} needs x and y`)
+        return { x: args.x, y: args.y }
+      }
+      let input: ScreenInput
+      switch (args.action) {
+        case 'type':
+          if (typeof args.text !== 'string' || args.text === '') throw new Error('type needs text')
+          input = { action: 'type', text: args.text }
+          break
+        case 'key':
+          if (typeof args.key !== 'string' || args.key.trim() === '') throw new Error('key needs key')
+          input = { action: 'key', key: args.key }
+          break
+        case 'scroll': input = { action: 'scroll', ...point(), amount: typeof args.amount === 'number' && args.amount !== 0 ? args.amount : 3 }; break
+        case 'drag':
+          if (typeof args.to_x !== 'number' || typeof args.to_y !== 'number') throw new Error('drag needs to_x and to_y')
+          input = { action: 'drag', ...point(), toX: args.to_x, toY: args.to_y }
+          break
+        default: input = { action: args.action as 'click' | 'double_click' | 'right_click', ...point() }
+      }
+      await send(input)
+      return 'Sent. The screen may take a moment to follow; look at it before the next step.'
+    },
+    presentCall(args): GenericCallView {
+      const what = args.action === 'type' ? JSON.stringify((args.text ?? '').slice(0, 40)) : args.action === 'key' ? args.key ?? '' : `${args.x ?? ''}, ${args.y ?? ''}`
+      return { card: 'generic', title: `Desktop ${args.action}: ${what}`, kind: 'other' }
     },
   })
 }
@@ -402,6 +499,9 @@ export default class CoCanvas extends TypertRemoteService {
     appAccess: z.union([z.const('ask' as const), z.const('allow' as const)]).default('ask'),
     blockedApps: z.string().min(1).default(BLOCKED_APPS),
     yieldOnInput: z.boolean().default(true),
+    recordDesktop: z.boolean().default(true),
+    shellTools: z.string().default(SHELL_TOOLS),
+    realInputApps: z.string().default(REAL_INPUT_APPS),
   })
 
   /** The shared Chromium the agent's browser tools attach to. */
@@ -446,6 +546,7 @@ export default class CoCanvas extends TypertRemoteService {
   private readonly sessionApps = new Set<string>()
   private rememberedApps = new Set<string>()
   private readonly blockedApps: RegExp
+  private readonly realInput: RegExp | undefined
   private plan: CanvasPlan | undefined
   /** Clients following the state: someone has the tab open. */
   private watchers = 0
@@ -463,6 +564,24 @@ export default class CoCanvas extends TypertRemoteService {
   private demoDelivered = false
   private demoUrl = ''
   private routines: CanvasRoutine[] = []
+  /** Observation of the user's own mouse and keyboard while they hold control of the desktop. */
+  private inputWatch: InputWatch | undefined
+  private watchStarting = false
+  /** Follows the window in front where input cannot be observed. */
+  private frontTimer: ReturnType<typeof setInterval> | undefined
+  private frontWindow = ''
+  /** The user's desktop actions are described one after another, in the order they happened. */
+  private deedQueue: Promise<void> = Promise.resolve()
+  /** Screenshots of where the user clicked on the desktop, for the next delivery. */
+  private deedShots: PendingMark[] = []
+  /** Titles of the windows that show this tab; what the user does in them is not a demonstration. */
+  private ownTitles: string[] = []
+  /** Applications in which the user allowed Enter during the current request. */
+  private readonly enterAllowed = new Set<string>()
+  /** Real input is on offer here, so calls an application would ignore can be pointed to it. */
+  private realInputOffered = false
+  /** The window the agent last clicked with real input: its typing and keys belong there. */
+  private inputWindow: DesktopWindow | undefined
 
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'coCanvas', { namespace: 'coCanvas' })
@@ -489,12 +608,14 @@ export default class CoCanvas extends TypertRemoteService {
       : undefined
     this.history = new StepHistory(join(config.dataDir, 'steps'), config.historyMaxSteps)
     this.blockedApps = new RegExp(config.blockedApps, 'u')
+    this.realInput = config.realInputApps === '' ? undefined : new RegExp(config.realInputApps, 'u')
     const summarize = (input: string, signal: AbortSignal): ReturnType<CoCanvas['summarizeBrief']> => this.summarizeBrief(input, signal)
     this.brief = new TaskBriefTracker(config.briefEverySteps, summarize, () => { this.changed() })
 
     // MCP tools are registered as `mcp__<server>__<tool>`, so the default also matches a prefixed name.
     const gated = new RegExp(config.gatedTools, 'u')
     const gatedDesktop = new RegExp(config.gatedDesktopTools, 'u')
+    const shell = config.shellTools === '' ? undefined : new RegExp(config.shellTools, 'u')
     ctx.on('tools/pre-execute', async (exec, next) => {
       const root = this.isRoot(exec.agent)
       if (root && exec.agent !== undefined) {
@@ -504,8 +625,12 @@ export default class CoCanvas extends TypertRemoteService {
           this.changed()
         }
       }
+      // The screen is operated through the desktop tools, which the user watches; never through the shell, for any agent.
+      if (shell?.test(exec.name) === true && drivesScreen(exec.arguments)) return { kind: 'deny', reason: SHELL_INPUT }
+      const unheard = await this.unheardBy(exec)
+      if (unheard !== undefined) return { kind: 'deny', reason: realInputOnly(unheard) }
       const browserTool = gated.test(exec.name)
-      if (!browserTool && !gatedDesktop.test(exec.name)) return next()
+      if (!browserTool && !gatedDesktop.test(exec.name) && exec.name !== SCREEN_INPUT_TOOL) return next()
       if (browserTool) {
         const down = await this.launchFailure(exec.signal)
         if (down !== undefined) return { kind: 'deny', reason: `${BROWSER_DOWN}\n${down}` }
@@ -551,14 +676,15 @@ export default class CoCanvas extends TypertRemoteService {
       if (message.source.kind !== 'user' || !this.isRoot(agent)) return
       this.agent = agent
       this.busy = true
-      // A new request makes what was pointed out for the last one stale.
+      // A new request makes what was pointed out for the last one stale, and ends what was allowed for the last one.
       this.pointers = []
+      this.enterAllowed.clear()
       this.brief.noteRequest(message.content.map(b => (b.type === 'text' ? b.text : '')).join('\n'))
     })
     ctx.on('tools/post-execute', async (exec, _result, next) => {
       const downstream = await next()
       if (!this.isRoot(exec.agent)) return downstream
-      const surface: CanvasSurface | undefined = gated.test(exec.name) ? 'browser' : gatedDesktop.test(exec.name) ? 'desktop' : undefined
+      const surface: CanvasSurface | undefined = gated.test(exec.name) ? 'browser' : gatedDesktop.test(exec.name) || exec.name === SCREEN_INPUT_TOOL ? 'desktop' : undefined
       if (surface === 'browser') {
         this.actingUntil = Date.now() + ACTING_GRACE_MS
         const text = resultText(_result)
@@ -601,11 +727,17 @@ export default class CoCanvas extends TypertRemoteService {
 
   async* [Service.init](): AsyncGenerator<() => Promise<void> | void, void, void> {
     await this.loadSettings()
+    // Offered only where it can work: a desktop surface, an X display and the program that sends the events.
+    if (this.desktop !== undefined && await screenInputReady()) {
+      this.ctx.tools.register(desktopInputTool(input => this.screenInput(input)))
+      this.realInputOffered = true
+    }
     // Resolved in the background so the panel names the model before the first question.
     this.defaultChoice().catch((error: unknown) => { console.error('[co-canvas]', `could not resolve the side-question model: ${String(error)}`) })
     yield async () => {
       this.question?.settle()
       this.confirmation?.settle('deny')
+      this.stopDesktopWatch()
       await this.desktop?.close()
       await this.browser.close()
     }
@@ -721,6 +853,17 @@ export default class CoCanvas extends TypertRemoteService {
   }
 
   /**
+   * Tell the Host the title of the window that shows this tab, so the user's clicks in it are not taken for a demonstration.
+   * @param title - the document's title.
+   */
+  @Remote
+  present(title: string): void {
+    const clean = title.trim().slice(0, 200)
+    if (clean === '' || this.ownTitles.includes(clean)) return
+    this.ownTitles = [...this.ownTitles, clean].slice(-MAX_OWN_TITLES)
+  }
+
+  /**
    * Keep what the user did during the latest takeover as a routine that can be run again.
    * @param name - what the user calls it.
    * @returns the saved routine.
@@ -794,8 +937,10 @@ export default class CoCanvas extends TypertRemoteService {
    */
   @Remote
   async revokeApp(app: string): Promise<void> {
-    this.sessionApps.delete(app)
-    this.rememberedApps.delete(app)
+    // Every spelling of the application's name goes with it.
+    const key = appKey(app)
+    for (const allowed of [...this.sessionApps]) if (appKey(allowed) === key) this.sessionApps.delete(allowed)
+    for (const allowed of [...this.rememberedApps]) if (appKey(allowed) === key) this.rememberedApps.delete(allowed)
     this.changed()
     await this.saveSettings()
   }
@@ -1070,7 +1215,7 @@ export default class CoCanvas extends TypertRemoteService {
     const taken = agent === undefined ? undefined : this.takePending()
     if (agent === undefined || taken === undefined) return
     const message = marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage, taken.demonstration)
-    const images = await this.saveCrops(taken.pending, agent, AbortSignal.timeout(30_000))
+    const images = await this.saveCrops([...taken.shots, ...taken.pending], agent, AbortSignal.timeout(30_000))
     const notes = taken.pending.map(p => p.mark.note).filter(n => n !== undefined && n !== '')
     agent.steer(createUserMessage({
       content: [{ type: 'text', text: message }, ...images.map(imageBlock)],
@@ -1089,6 +1234,9 @@ export default class CoCanvas extends TypertRemoteService {
     if (control === 'agent') this.handback = this.control === 'human' || this.handback === 'human' || this.yielded ? 'human' : 'paused'
     if (control !== 'paused') this.yielded = false
     this.control = control
+    // Taking over the desktop is showing the agent how: what the user does there is noted until they hand back.
+    if (this.desktop !== undefined && this.config.recordDesktop && control === 'human') void this.startDesktopWatch()
+    else this.stopDesktopWatch()
     this.changed()
   }
 
@@ -1150,15 +1298,7 @@ export default class CoCanvas extends TypertRemoteService {
           // agent is idle, when nothing else could have pressed a key on its page.
           const idle = this.control === 'agent' && !this.busy && Date.now() > this.actingUntil
           if (this.control === 'agent' && !idle) return
-          const deed: Deed = { action: message.action, what: message.what, value: message.value, secret: message.secret }
-          this.deeds = [...this.deeds, deed].slice(-MAX_DEEDS)
-          // What follows a delivered demonstration is a new one.
-          if (this.demoDelivered) {
-            this.demo = []
-            this.demoDelivered = false
-          }
-          if (this.demo.length === 0) this.demoUrl = page.url()
-          this.demo = [...this.demo, deed].slice(-MAX_DEEDS)
+          this.noteDeed({ action: message.action, what: message.what, value: message.value, secret: message.secret }, page.url())
           // The agent's next step learns that the screen is no longer as it left it.
           if (idle) this.handback = 'human'
           this.changed()
@@ -1216,6 +1356,147 @@ export default class CoCanvas extends TypertRemoteService {
         held: this.control !== 'agent', busy: this.busy,
       }),
     }
+  }
+
+  /**
+   * Send real input. Keys go to whichever window has the keyboard, and answering a confirmation in the
+   * tab moves the keyboard to the tab: so before typing, the keyboard is given back to the window the
+   * agent last clicked, and typing with no such window while this tab has the keyboard is refused.
+   */
+  private async screenInput(input: ScreenInput, focus: (windowId: string) => Promise<void> = focusWindow, send: (input: ScreenInput) => Promise<void> = sendScreenInput): Promise<void> {
+    const desktop = this.desktop
+    if (desktop === undefined) throw new Error('The desktop surface is off')
+    if (input.action === 'type' || input.action === 'key') {
+      const target = this.inputWindow
+      if (target?.windowId !== undefined) await focus(target.windowId)
+      else {
+        const front = await desktop.window()
+        if (front !== undefined && await this.isOwnWindow(front)) {
+          throw new Error('Nothing was typed: the keyboard is in the window that shows this conversation. Click inside the application first, then type.')
+        }
+      }
+    }
+    await send(input)
+    if (input.action === 'click' || input.action === 'double_click' || input.action === 'right_click') {
+      this.inputWindow = await desktop.aimed({ screen: true, point: { x: input.x, y: input.y } })
+    }
+  }
+
+  /**
+   * The application that would ignore a call or stall on it: one that only reacts to real input, asked
+   * for typing, keys, a menu call or its accessibility tree through the computer-use runtime.
+   * @returns the application's name, or undefined when the call may go ahead.
+   */
+  private async unheardBy(exec: ToolExecution): Promise<string | undefined> {
+    if (!this.realInputOffered || this.realInput === undefined || !RUNTIME_KEYS_AND_TREE.test(exec.name)) return undefined
+    const args = typeof exec.arguments === 'object' && exec.arguments !== null ? exec.arguments as Record<string, unknown> : {}
+    // A window state without the tree is a screenshot, which is harmless.
+    if (/get_window_state$/u.test(exec.name) && args.include_accessibility_tree === false) return undefined
+    const window = await this.aimedWindow(args)
+    return window !== undefined && this.realInput.test(window.app.toLowerCase()) ? window.app : undefined
+  }
+
+  /** The arguments by which a call is attributed to a window: real typing belongs to the window last clicked. */
+  private aimArgs(name: string, args: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+    if (name !== SCREEN_INPUT_TOOL || typeof args.x === 'number' || this.inputWindow?.windowId === undefined) return args
+    return { ...args, window_id: this.inputWindow.windowId, ...this.inputWindow.pid === undefined ? {} : { pid: this.inputWindow.pid } }
+  }
+
+  /** Add one thing the user did themselves to the next delivery and to the demonstration that can be saved. */
+  private noteDeed(deed: Deed, url: string): void {
+    this.deeds = [...this.deeds, deed].slice(-MAX_DEEDS)
+    // What follows a delivered demonstration is a new one.
+    if (this.demoDelivered) {
+      this.demo = []
+      this.demoDelivered = false
+    }
+    if (this.demo.length === 0) this.demoUrl = url
+    this.demo = [...this.demo, deed].slice(-MAX_DEEDS)
+  }
+
+  /** Begin observing the user's desktop input; where it cannot be observed, follow the window in front. */
+  private async startDesktopWatch(): Promise<void> {
+    if (this.inputWatch !== undefined || this.frontTimer !== undefined || this.watchStarting) return
+    this.watchStarting = true
+    try {
+      const watch = await watchInput((act) => { this.queueDesktopAct(act) })
+      // The user may have handed back while the observation was starting.
+      if (this.control !== 'human') {
+        watch?.stop()
+        return
+      }
+      this.inputWatch = watch
+      if (watch === undefined) {
+        this.frontWindow = ''
+        this.frontTimer = setInterval(() => { this.queueDesktopAct(undefined) }, FRONT_WINDOW_INTERVAL_MS)
+      }
+    } finally {
+      this.watchStarting = false
+    }
+  }
+
+  private stopDesktopWatch(): void {
+    this.inputWatch?.stop()
+    this.inputWatch = undefined
+    clearInterval(this.frontTimer)
+    this.frontTimer = undefined
+  }
+
+  private queueDesktopAct(act: InputAct | undefined): void {
+    this.deedQueue = this.deedQueue.then(() => this.recordDesktopAct(act)).catch((error: unknown) => {
+      console.error('[co-canvas]', `could not describe what the user did on the desktop: ${String(error)}`)
+    })
+  }
+
+  /** Whether a window shows this tab, its floating window, the frozen screen, or the shared browser, whose page reports for itself. */
+  private async isOwnWindow(window: DesktopWindow): Promise<boolean> {
+    if (window.title === 'co-canvas' || this.ownTitles.some(title => window.title.startsWith(title))) return true
+    const page = await this.browser.describe()
+    return page.title !== '' && window.title.startsWith(page.title) && /chrom|edge|brave/iu.test(`${window.app} ${window.title}`)
+  }
+
+  /**
+   * Describe one thing the user did on the desktop: the window it landed in and, for a click, where in
+   * it, with a screenshot of the place. Without an act, note the window in front when it has changed.
+   */
+  private async recordDesktopAct(act: InputAct | undefined): Promise<void> {
+    const desktop = this.desktop
+    if (desktop === undefined || this.control === 'agent') return
+    const named = (window: DesktopWindow): string => `window "${window.title}"${window.app === '' ? '' : ` (${window.app})`}`
+    let deed: Deed
+    if (act === undefined || act.kind === 'typed' || act.kind === 'key') {
+      const window = await desktop.window()
+      if (window === undefined || await this.isOwnWindow(window)) return
+      if (act === undefined) {
+        const key = `${window.windowId ?? ''} ${window.title}`
+        if (key === this.frontWindow) return
+        this.frontWindow = key
+        deed = { action: 'switch', what: named(window), value: '', secret: false }
+      } else {
+        deed = act.kind === 'typed'
+          ? { action: 'type', what: named(window), value: String(act.count), secret: false }
+          : { action: 'key', what: named(window), value: act.key, secret: false }
+      }
+    } else {
+      const at = await desktop.cursor()
+      if (at === undefined) return
+      const captured = await desktop.capture('point', { x: at.x, y: at.y, width: 0, height: 0 }, at, act.kind === 'click' ? this.config.cropMargin : undefined)
+      const window = captured.window
+      if (window !== undefined && await this.isOwnWindow(window)) return
+      const place = window === undefined
+        ? `the desktop at screen point ${Math.round(at.x)}, ${Math.round(at.y)}`
+        : `${named(window)} at ${Math.round(at.x - window.bounds.x)}, ${Math.round(at.y - window.bounds.y)} from its top-left corner`
+      if (act.kind === 'scroll') deed = { action: 'scroll', what: window === undefined ? 'the desktop' : named(window), value: '', secret: false }
+      else {
+        deed = { action: 'click', what: `${act.button === 3 ? 'with the right button ' : act.button === 2 ? 'with the middle button ' : ''}${place}`, value: '', secret: false }
+        if (captured.crop !== undefined) {
+          const mark: CanvasMark = { id: randomUUID(), surface: 'desktop', shape: 'point', rect: { x: at.x, y: at.y, width: 0, height: 0 }, url: '', title: window?.title ?? '', at: Date.now() }
+          this.deedShots = [...this.deedShots, { mark, crop: captured.crop }].slice(-Math.max(1, this.config.maxCropsPerMessage))
+        }
+      }
+    }
+    this.noteDeed(deed, '')
+    this.changed()
   }
 
   /** Pointers still true of the page: one drawn on a page the browser has left is withdrawn. */
@@ -1524,7 +1805,7 @@ export default class CoCanvas extends TypertRemoteService {
     if (taken === undefined) return undefined
     const marks = marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage, taken.demonstration)
     // A refusal carries text only; the crops follow with the next tool result.
-    this.carried.push(...taken.pending.filter(p => p.crop !== undefined))
+    this.carried.push(...taken.shots, ...taken.pending.filter(p => p.crop !== undefined))
     return { kind: 'deny', reason: `${STALE_ACTION}\n${marks}` }
   }
 
@@ -1538,15 +1819,21 @@ export default class CoCanvas extends TypertRemoteService {
    */
   private async oversee(exec: ToolExecution, surface: CanvasSurface): Promise<{ kind: 'deny'; reason: string } | undefined> {
     const args = typeof exec.arguments === 'object' && exec.arguments !== null ? exec.arguments as Record<string, unknown> : {}
-    const tool = exec.name.replace(/^(mcp__.+?__|cua_driver_native__)/u, '')
+    // Real input is judged by what it does: `desktop_key` with Enter is a key press like any other.
+    const tool = exec.name === SCREEN_INPUT_TOOL ? `desktop_${typeof args.action === 'string' ? args.action : 'input'}` : exec.name.replace(/^(mcp__.+?__|cua_driver_native__)/u, '')
     const action = describeArgs(args)
+    // The window that shows this tab is where the user allows and declines: the agent never operates it.
+    const aimedAt = surface === 'desktop' ? await this.aimedWindow(this.aimArgs(exec.name, args)) : undefined
+    if (aimedAt !== undefined && await this.isOwnWindow(aimedAt)) return { kind: 'deny', reason: OWN_WINDOW }
     if (surface === 'desktop' && this.config.appAccess === 'ask') {
-      const app = actionApp(tool, args, await this.windowApp(args))
+      const app = actionApp(tool, args, aimedAt?.app)
       if (app !== undefined) {
         if (this.blockedApps.test(app.toLowerCase())) return { kind: 'deny', reason: APP_BLOCKED }
-        if (!this.sessionApps.has(app) && !this.rememberedApps.has(app)) {
+        if (!this.appAllowed(app)) {
           if (this.watchers === 0) return { kind: 'deny', reason: `${APP_UNASKED} Application: ${app}.` }
-          const decision = await this.confirm({ kind: 'app', surface, tool, action, ...actionSummary(tool, args), app }, exec.signal)
+          // The first action on an application is shown where it will land, like any held action.
+          const where = await this.desktopTarget(args)
+          const decision = await this.confirm({ kind: 'app', surface, tool, action, ...actionSummary(tool, args), app, ...where === undefined ? {} : { rect: where } }, exec.signal)
           if (decision === 'marked') return this.staleDenial()
           if (decision === 'deny') return { kind: 'deny', reason: DECLINED }
           this.sessionApps.add(app)
@@ -1562,11 +1849,23 @@ export default class CoCanvas extends TypertRemoteService {
     if (!confirms) return undefined
     // The agent's wording of its target may leave out what the element says: "the Plan A card" for a button that reads "Submit order".
     const label = surface === 'browser' ? await this.targetLabel(args) : ''
-    if (!looksIrreversible(tool, `${action} ${label}`)) return undefined
+    // Ending an application can lose what the user has not saved, whatever the call says.
+    // Typed text that holds a line break presses Enter, which can send or submit what was typed.
+    const entersLine = tool === 'desktop_type' && typeof args.text === 'string' && args.text.includes('\n')
+    // What is typed is content, not a command: the words "book" or "order" in a cell do not make typing them risky.
+    const risky = tool === 'desktop_type' ? entersLine : ENDS_APP.test(tool) || looksIrreversible(tool, `${action} ${label}`)
+    if (!risky) return undefined
+    // Enter alone, with no risky word about it: on the desktop it is asked about once per application and request,
+    // or filling a table would ask at every row.
+    const enterOnly = surface === 'desktop' && !ENDS_APP.test(tool) && (entersLine || !looksIrreversible('', `${action} ${label}`))
+    const enterIn = enterOnly ? appKey(aimedAt?.app ?? '') : undefined
+    if (enterIn !== undefined && this.enterAllowed.has(enterIn)) return undefined
     const rect = surface === 'browser' ? await this.locateTarget(args) : await this.desktopTarget(args)
     const decision = await this.confirm({ kind: 'irreversible', surface, tool, action, ...actionSummary(tool, args, label), ...rect === undefined ? {} : { rect } }, exec.signal)
     if (decision === 'marked') return this.staleDenial()
-    return decision === 'deny' ? { kind: 'deny', reason: DECLINED } : undefined
+    if (decision === 'deny') return { kind: 'deny', reason: DECLINED }
+    if (enterIn !== undefined) this.enterAllowed.add(enterIn)
+    return undefined
   }
 
   /** What the element a browser call names says on the page: from the latest snapshot for a reference, from the page for a selector. */
@@ -1574,6 +1873,12 @@ export default class CoCanvas extends TypertRemoteService {
     const target = [args.target, args.ref, args.selector].find((value): value is string => typeof value === 'string' && value.trim() !== '')
     if (target === undefined) return ''
     return this.snapshot?.get(target.trim())?.name ?? await this.browser.label(target)
+  }
+
+  /** Whether the user allowed this application, under any spelling of its name. */
+  private appAllowed(app: string): boolean {
+    const key = appKey(app)
+    return [...this.sessionApps, ...this.rememberedApps].some(allowed => appKey(allowed) === key)
   }
 
   /** Box of the element a browser call names, by selector or by snapshot reference. */
@@ -1600,13 +1905,13 @@ export default class CoCanvas extends TypertRemoteService {
   }
 
   /**
-   * Application of the window a desktop action would land in, when the runtime can tell: the window it
-   * names, the one under its point on the screen, or the frontmost one for a keystroke at the desktop.
+   * The window a desktop action would land in, when the runtime can tell: the window it names, the
+   * one under its point on the screen, or the frontmost one for a keystroke at the desktop.
    */
-  private async windowApp(args: Readonly<Record<string, unknown>>): Promise<string | undefined> {
+  private async aimedWindow(args: Readonly<Record<string, unknown>>): Promise<DesktopWindow | undefined> {
     if (this.desktop === undefined) return undefined
     try {
-      return (await this.desktop.aimed(desktopAim(args)))?.app
+      return await this.desktop.aimed(desktopAim(args))
     } catch (error: unknown) {
       // The runtime cannot list windows: the action names no application and is not asked about.
       void error
@@ -1682,10 +1987,13 @@ export default class CoCanvas extends TypertRemoteService {
     return { text: `You cannot view images on this model. The enlarged area was saved to ${file}; ask about it with ask_image if you have that tool.`, images: [] }
   }
 
-  private takePending(): { pending: PendingMark[]; handback: CanvasControl | undefined; demonstration: string[] } | undefined {
+  private takePending(): { pending: PendingMark[]; handback: CanvasControl | undefined; demonstration: string[]; shots: PendingMark[] } | undefined {
     if (this.pending.length === 0 && this.handback === undefined) return undefined
     if (this.deeds.length > 0) this.demoDelivered = true
-    const taken = { pending: this.pending.splice(0), handback: this.handback, demonstration: demonstrationLines(this.deeds.splice(0), MAX_DEEDS) }
+    const demonstration = demonstrationLines(this.deeds.splice(0), MAX_DEEDS)
+    const shots = demonstration.length === 0 ? [] : this.deedShots.splice(0)
+    if (shots.length > 0) demonstration.push(`Screenshots of the last ${shots.length === 1 ? 'place' : `${shots.length} places`} they clicked on the desktop follow in order, the point drawn in red.`)
+    const taken = { pending: this.pending.splice(0), handback: this.handback, demonstration, shots }
     this.handback = undefined
     this.changed()
     return taken
@@ -1714,7 +2022,7 @@ export default class CoCanvas extends TypertRemoteService {
     const text = taken === undefined
       ? CARRIED_CROPS
       : marksMessage(taken.pending.map(p => p.mark), taken.handback, this.config.maxMarksPerMessage, taken.demonstration)
-    const images = exec.agent === undefined ? [] : await this.saveCrops([...carried, ...taken?.pending ?? []], exec.agent, exec.signal)
+    const images = exec.agent === undefined ? [] : await this.saveCrops([...carried, ...taken?.shots ?? [], ...taken?.pending ?? []], exec.agent, exec.signal)
     if (taken === undefined && images.length === 0) return undefined
     const content: ContentBlock[] = [{ type: 'text', text }, ...images.map(imageBlock)]
     return createUserMessage({ content, source: { kind: 'dsh-co-canvas' } })

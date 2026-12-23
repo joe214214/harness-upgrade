@@ -42,7 +42,7 @@
 | `@deepseek-ai/dsh-tool-read-audio` | `read_audio` | `ctx.tools`、`ctx.fs`、`ctx.subprocess`、`ctx.speechToText (at call time)`、`ffmpeg on the host` | `tool/call`、`tool/result` | - | 时间戳来自按静音切段：每个片段通过语音 seam 单独转写。转写超过 `maxTranscriptChars` 时改为返回时间索引，`start`/`end` 从缓存的整文件转写中选取窗口。 |
 | `@deepseek-ai/dsh-tool-read-video` | `read_video` | `ctx.tools`、`ctx.fs`、`ctx.subprocess`、`ctx.attachments + an image-capable route (frames)`、`ctx.speechToText (speech, at call time)`、`ffmpeg on the host` | `tool/call`、`durable attachment (frames)`、`tool/result` | - | 在所请求的窗口内按场景得分选取变化最大的帧（配置为均匀时则均匀），并与 read_audio 转写合并为一条时间线；窗口越窄，同样的帧预算覆盖的时间段越短。 |
 | `@deepseek-ai/dsh-vision-bridge` | `ask_image` | `ctx.tools`、`ctx.fs`、`ctx.llm`、`ctx.attachments`、`a configured image-capable model` | `tool/call`、`durable attachment (the asked image)`、`tool/result` | - | 图片和问题在一次辅助请求中交给配置的识图模型；只返回文字答案，因此纯文本路由可以使用图片，而图片块不会进入其历史。 |
-| `@deepseek-ai/dsh-co-canvas` | `ask_user_to_mark`, `share_plan`, `show_user`, `zoom_screen` | `ctx.tools`、`ctx.systemPrompt`、`ctx.typert`、`a Chromium the Host can launch`、`the co-canvas Web tab` | `tool/call`、`tool/result`、`user marks attached to later tool results` | - | 问题显示在协同画布标签页中实时页面的旁边；结果列出用户发送前画下的标注，每个标注都定位到其下方的元素。没有问题时画下的标注在下一个工具结果之后送达。 |
+| `@deepseek-ai/dsh-co-canvas` | `ask_user_to_mark`, `desktop_input`, `share_plan`, `show_user`, `zoom_screen` | `ctx.tools`、`ctx.systemPrompt`、`ctx.typert`、`a Chromium the Host can launch`、`the co-canvas Web tab` | `tool/call`、`tool/result`、`user marks attached to later tool results` | - | 问题显示在协同画布标签页中实时页面的旁边；结果列出用户发送前画下的标注，每个标注都定位到其下方的元素。没有问题时画下的标注在下一个工具结果之后送达。 |
 | `@deepseek-ai/dsh-agent-bridge` | `external_memory`、`external_sessions`、`open_external_session`、`read_external_session`、`share_session` | `ctx.tools`、`ctx.systemPrompt`、`ctx.typert`、`session files of Claude Code, Codex, or Gemini CLI on this machine` | `tool/call`、`tool/result`、`relayed messages of followed sessions`、`session and memory files of the other agents` | - | 打开会话即开始跟随：对方之后新增的消息在下一个步骤边界转发过来。共享会在每轮结束后把对话写成各 Agent 的原生会话；Codex 通过它自己的导入器导入。 |
 | `@deepseek-ai/dsh-memory` | `memory_read`、`memory_replace`、`memory_rewrite`、`memory_write`、`recall` | `ctx.tools`、`ctx.systemPrompt`、`ctx.llm (reflect pass)` | `tool/call`、`tool/result`、`MEMORY.md and episodic.db under the configured root` | - | 每次请求中 MEMORY.md 也作为运行时上下文出现。每轮结束后，插件把这一轮存入情景记忆，并在开启 `reflect` 时，用一次基于 agent 路由的辅助请求提取并归档长期事实。 |
 | `@deepseek-ai/dsh-tool-exec-host` | `change_host`、`list_host` | `ctx.tools`、`ctx.execHosts`、`ctx.sessionProjections`、`ctx.systemPrompt`、`ctx.workingDirectory`、`a calling Agent (change_host)` | `tool/call`、`workspace-root/change`、`tool/result` | - | 在 `switch` 风格下，`allowHostSwitch: true` 注册 `list_host` 和 `change_host`，本目录启用了该设置。该标志关闭时，`switch` 风格的插件不注册这两个工具，但 Host 插件仍可通过 `ctx.toolExecHosts` 选择主机。`parameter` 和 `prefix` 风格不注册这两个工具，而是为支持执行主机的工具增加主机参数或带前缀的副本。 |
@@ -1761,6 +1761,64 @@ glob 和 grep 是无条件可用的发现工具，通过 ctx.subprocess spawn �
 
 <a id="deepseek-aidsh-agent-bridge"></a>
 
+### `desktop_input`
+
+Send real pointer and key events to the desktop, exactly as the user's own mouse and keyboard would. Some applications, LibreOffice among them, ignore the typing of the other desktop tools while those report success, and stall while their accessibility tree is read: for such an application look at the screen with a screenshot or zoom_screen, and act with this tool. Points are screen coordinates. Typing and keys go to the window that has the keyboard: bring the window to the front and click where the text belongs first. Typed text may hold tabs and line breaks, which move between the cells of a table or the fields of a form, so a whole table is one call. Check the screen afterwards.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "description": "What to do.",
+      "enum": [
+        "click",
+        "double_click",
+        "right_click",
+        "type",
+        "key",
+        "scroll",
+        "drag"
+      ]
+    },
+    "x": {
+      "type": "number",
+      "description": "Screen x of the click, the scroll, or the start of the drag."
+    },
+    "y": {
+      "type": "number",
+      "description": "Screen y of the click, the scroll, or the start of the drag."
+    },
+    "to_x": {
+      "type": "number",
+      "description": "Screen x where the drag ends."
+    },
+    "to_y": {
+      "type": "number",
+      "description": "Screen y where the drag ends."
+    },
+    "text": {
+      "type": "string",
+      "description": "Text to type; tabs and line breaks are pressed as Tab and Enter."
+    },
+    "key": {
+      "type": "string",
+      "description": "Key or combination such as Return, Escape, ctrl+s, shift+Tab; several in order are separated by spaces."
+    },
+    "amount": {
+      "type": "number",
+      "description": "Notches to scroll: positive is down, negative is up."
+    }
+  },
+  "required": [
+    "action"
+  ]
+}
+```
+
+Source: [`packages/experimental/co-canvas/src/index.ts`](../packages/experimental/co-canvas/src/index.ts)
+
 ### `share_plan`
 
 Show the user the steps you plan to take in the browser or on the desktop, before you start and whenever the plan changes. They see it beside the live view and can strike a step out or write on it. A plan they have seen does not approve actions that cannot be undone.
@@ -1861,7 +1919,7 @@ Look closer at one area of the shared browser page or of the desktop: returns th
 
 Source: [`packages/experimental/co-canvas/src/index.ts`](../packages/experimental/co-canvas/src/index.ts)
 
-The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result. `share_plan` shows the plan in the tab, where the user can strike steps out; `zoom_screen` returns an enlarged area as an image, or as a file path on a route without image input. `show_user` boxes a place on the live view with a line of text for the user and changes nothing on the screen.
+The question appears beside the live page in the co-canvas tab; the result lists the marks drawn before the user sends them, each grounded to the element under it. Marks drawn without a question arrive after the next tool result. `share_plan` shows the plan in the tab, where the user can strike steps out; `zoom_screen` returns an enlarged area as an image, or as a file path on a route without image input. `show_user` boxes a place on the live view with a line of text for the user and changes nothing on the screen. `desktop_input` sends real pointer and key events for applications that ignore the events of the computer-use runtime; it is registered only on Linux with an X display and `xdotool`, with the desktop surface on.
 
 <a id="deepseek-aidsh-agent-bridge"></a>
 

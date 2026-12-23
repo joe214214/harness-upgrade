@@ -124,7 +124,7 @@ A `tools/post-execute` listener records each gated call of the top-level agent: 
 
 ### Decisions the user makes
 
-After the control and stale-action checks, the `tools/pre-execute` listener can hold a call of the top-level agent for the user. A desktop action names an application through its arguments or through the window it is aimed at. An application matching `blockedApps` is refused outright: terminals and shells, through which a desktop action would run commands outside the shell tool's sandbox. Any other application the user has not allowed is asked about once; **Allow** lasts until the Host stops, **Always allow** is saved with the tab's settings, and the tab lists allowed applications with a way to withdraw each. An action whose tool or arguments read as irreversible, by the same word match that flags steps, is held as well, and the tab draws a box where the action will land: around the element a browser action names by selector or by snapshot reference, or around the point a desktop action names. The user allows it, declines it, or marks another place and sends the mark, which refuses the action with the mark as a stale action is refused. An unanswered action is declined after `askTimeoutMs`. With `confirmRisky: watched`, nothing is held for irreversibility while no client follows the state, so a headless run never waits for nobody; an application that nobody could be asked about is refused instead.
+After the control and stale-action checks, the `tools/pre-execute` listener can hold a call of the top-level agent for the user. A desktop action names an application through its arguments or through the window it is aimed at. An application matching `blockedApps` is refused outright: terminals and shells, through which a desktop action would run commands outside the shell tool's sandbox. Any other application the user has not allowed is asked about once; **Allow** lasts until the Host stops, **Always allow** is saved with the tab's settings, and the tab lists allowed applications with a way to withdraw each. A call that ends an application is always held, since it can lose unsaved work; two spellings of one application's name, such as `libreoffice-calc` and `LibreOffice Calc`, count as one. A shell command that would synthesize mouse or keyboard input or rearrange windows (`xdotool`, `ydotool`, `wmctrl -c`, AppleScript's System Events, SendKeys, `pyautogui` and the like) is refused for every agent, because it reaches the screen around everything above; commands that only read the screen's state run. An action whose tool or arguments read as irreversible, by the same word match that flags steps, is held as well, and the tab draws a box where the action will land: around the element a browser action names by selector or by snapshot reference, or around the point a desktop action names. The user allows it, declines it, or marks another place and sends the mark, which refuses the action with the mark as a stale action is refused. An unanswered action is declined after `askTimeoutMs`. With `confirmRisky: watched`, nothing is held for irreversibility while no client follows the state, so a headless run never waits for nobody; an application that nobody could be asked about is refused instead.
 
 `share_plan` shows the agent's steps in the tab. Striking a step out or writing on it sends the agent the changed plan at its next step, and a step keeps its strike-through when the agent shares the plan again. A plan the user has seen authorizes nothing: confirmations still apply. `zoom_screen` returns one area of the page at twice its size, or of the desktop at screenshot resolution; on a route without image input it saves the PNG under `dataDir` and returns the path. The state every client follows carries `attention`, the most urgent of waiting for the user, failed, paused and working, which the tab's title shows as a dot.
 
@@ -132,7 +132,7 @@ After the control and stale-action checks, the `tools/pre-execute` listener can 
 
 `voice` takes one utterance from the tab: a recording, transcribed through `ctx.speechToText`, or text. [`src/voice.ts`](src/voice.ts) sorts it without a model call. A control phrase that is the whole utterance (pause, continue, take over, hand back, in English or Chinese) takes effect at once. While an action waits for a decision, "yes" and "no" decide it, and they are ordinary words at any other time. A question goes to the side model. Anything else reaches the agent as `<user_voice>`. A mark drawn on the live view while speaking belongs to the utterance: it is grounded like any mark and the words become its note, so "press this one instead" names an element. The same path serves the desktop view. Without a speech provider, a recording fails with `co-canvas/no-speech` and text still works.
 
-While the user holds control, the agent is paused, or the agent is idle, the in-page script reports their own trusted clicks, filled fields and Enter presses: role, visible label, and the value. A password field reports that it was filled and never its value, on the page and again in the Host's parser. The next `<user_marks>` delivery lists these actions, so after a takeover the agent knows how the user did it. Actions the user takes on the desktop are not recorded.
+While the user holds control, the agent is paused, or the agent is idle, the in-page script reports their own trusted clicks, filled fields and Enter presses: role, visible label, and the value. A password field reports that it was filled and never its value, on the page and again in the Host's parser. The next `<user_marks>` delivery lists these actions, so after a takeover the agent knows how the user did it. On the desktop the user's own input is observed only while they hold control, through the X server's raw input events on Linux ([`src/input-watch.ts`](src/input-watch.ts)): each click is reported with the window it landed in, its position from the window's corner, and a screenshot of the place; shortcuts and keys that are not text are named; typed characters are counted and never read, because nothing tells a password field from any other. Clicks in the window that shows this tab, which reports its title through `present`, are left out. Where input cannot be observed, only the window that comes to the front is noted. `recordDesktop` turns this off.
 
 `show_user` is the opposite direction: the agent boxes an element or region on the live view with one line of text, to show where something is or where the user should act. It changes nothing on the screen; the tab keeps the last five and the user dismisses each.
 
@@ -145,6 +145,16 @@ A browser tool usually names its target by a reference such as `e12` from the pa
 `saveRoutine` keeps what the user did during the latest takeover under a name, with the page it started on, in the tab's settings file. `runRoutine`, the tab's **Run**, or saying "run" and the name sends the steps to the agent as `<user_routine>`: it repeats them by finding each element by what it is, and stops for the user at a password. A routine is text for the agent, not a recorded script, and confirmations still apply while it runs.
 
 `markScreen` freezes a screenshot of the display full screen. The frozen screen now carries what the tab shows: the action that waits with **Allow** and **Decline**, a dashed box where a desktop action will land, and the places the agent pointed out. With `hold`, sent marks stay drafts; `voice` then delivers them with the words spoken meanwhile, which is how the tab's **Point & talk** works on any application. Enter sends, Escape cancels.
+
+### Real input and applications that need it
+
+Tests on LibreOffice showed three things the computer-use runtime does not say about itself: its typing into such a window reports success and types nothing, reading the window's accessibility tree takes about 25 seconds, and either can leave the application spinning without reacting to anything. The agent's own way out was the shell: `xdotool`, which works, and which none of the checks in this package could see.
+
+`desktop_input` is that way made visible. It sends pointer and key events through the X server's test extension, as the user's own devices do ([`src/screen-input.ts`](src/screen-input.ts)), and every call is a desktop action like any other: it waits while the user holds control, is refused on a terminal, asks before the first action on an application, is held when it may not be undoable, and is recorded as a step. It is registered only where it can work: the desktop surface on, an X display, and `xdotool`. Typed text may hold tabs and line breaks, so a table is one call; a line break presses Enter and is asked about. On the desktop, Enter in one application is asked about once per request, since a table has one per row. What is typed is content: a cell that says "Book" or "order" holds nothing up.
+
+Keys go to whichever window has the keyboard, and a user who answers a confirmation in the tab has moved the keyboard to the tab. So typing and keys are given back to the window the agent last clicked with this tool before they are sent, and are attributed to that window's application. Any desktop action aimed at the window that shows this tab, real or through the runtime, is refused: that window is where the user allows and declines.
+
+Where `desktop_input` is on offer, the runtime's typing, key, menu and accessibility-tree calls on an application matching `realInputApps` (LibreOffice by default) are refused with a pointer to it, so the agent does not spend its first minutes finding out. A window state without the tree, which is a screenshot, is let through.
 
 ### Subagents
 
@@ -164,6 +174,8 @@ Marks, side answers, rewinds and the step history belong to the conversation the
 | [`src/sidecar.ts`](src/sidecar.ts) | Side-question model choice and request |
 | [`src/history.ts`](src/history.ts) | Step history steps, frames, crops, irreversible-action check |
 | [`src/voice.ts`](src/voice.ts) | Sorting an utterance, the `<user_voice>` text, the list of what the user did themselves, and routines |
+| [`src/screen-input.ts`](src/screen-input.ts) | Real pointer and key events through `xdotool`, and giving a window the keyboard |
+| [`src/input-watch.ts`](src/input-watch.ts) | The user's own desktop input: raw X events turned into clicks, named keys and counts of typed characters |
 | [`src/refs.ts`](src/refs.ts) | Snapshot references: role, name and position of each referenced element |
 | [`src/oversight.ts`](src/oversight.ts) | Application names, blocked applications, plan changes, the tab's one-glance state, and the refusal texts |
 | [`src/types.ts`](src/types.ts) | Types shared with the Web tab |
@@ -208,7 +220,7 @@ Prefix-stable while the tool's visibility is unchanged; it sits in the cached sy
 
 #### What the model sees
 
-The model sees the generated [`ask_user_to_mark`, `share_plan`, `zoom_screen` and `show_user` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-co-canvas): one required `question` string; a required `steps` array with an optional `current` number; a required `region` array with an optional `surface`; a required `text` string with an optional `target`, `region` and `surface`.
+The model sees the generated [`ask_user_to_mark`, `share_plan`, `zoom_screen`, `show_user` and `desktop_input` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-co-canvas): one required `question` string; a required `steps` array with an optional `current` number; a required `region` array with an optional `surface`; a required `text` string with an optional `target`, `region` and `surface`; a required `action` with the point, text, key or amount it needs.
 
 #### Token effect
 
@@ -254,6 +266,24 @@ This action was not run: the user does not let you operate or launch terminals a
 
 ```markdown
 This action was not run: the user has not allowed you to operate this application, and nobody is watching the screen to ask. Tell the user which application you need; they can allow it in the co-canvas tab. Application: Numbers.
+```
+
+##### Verbatim shell refusal
+
+```markdown
+This command was not run: it would move the pointer, press keys or rearrange windows on the user's screen from the shell, where they can neither see what it is aimed at nor stop it. Operate the desktop with the desktop tools, which the user watches; where one of them reports success and the screen does not change, use desktop_input if you have it; if the desktop tools cannot reach the target at all, tell the user what is blocked instead of looking for another way in.
+```
+
+##### Verbatim own-window refusal
+
+```markdown
+This action was not run: it is aimed at the window through which the user watches and answers you, which you may not operate. If you meant to type into an application, click inside that application first.
+```
+
+##### Example real-input refusal
+
+```markdown
+This call was not made: libreoffice-calc ignores this kind of input while the tool reports success, and can stop responding while its accessibility tree is read. Look at it with a screenshot or zoom_screen, and click, type and press keys in it with desktop_input.
 ```
 
 ##### Example plan change
@@ -409,6 +439,10 @@ Append-only; the message follows the tool result it is attached to.
 - **Irreversibility is a word match** — an action is held when its tool or arguments contain a word such as submit, pay, send or delete, in English or Chinese, or when the element a browser action targets says such a word on the page, whatever the agent calls it. An irreversible action worded otherwise is not held, and a harmless one may be.
 - **The box needs a findable target** — the target is drawn when the browser tool names it by a CSS selector, or by a snapshot reference whose element has a name and is still told apart on the page. Otherwise the action is held without a box.
 - **Touching the page is told from timing** — input on a page outside the agent's own tool calls pauses the agent. A page that keeps reacting to an agent's action for longer than 0.7 s after the tool returned cannot produce trusted input, so it does not pause it; a user who presses a key in that window is not noticed until the next press.
+- **Desktop input is observed on Linux with X only** — it needs `xinput` and an X display. On Wayland, macOS and Windows only window changes are noted. A click is known by its place and a screenshot, not by the name of what was clicked.
+- **The shell rule is a pattern match** — it knows the common input programs and scripting calls by name. A program that synthesizes input under another name, or one the agent writes itself, is not recognized.
+- **Real input exists on Linux with X only** — `desktop_input` needs `xdotool` and an X display. Elsewhere an application that ignores the runtime's input cannot be operated, and nothing points the agent away from it.
+- **Complex applications are slow** — in one run each on a virtual display with the flash model: a five-cell table with a formula in LibreOffice Calc took about a minute; two lines saved through the file dialog in Writer, and three lines with find-and-replace saved in gedit, each produced the right file in about seven minutes.
 - **A routine is a description** — it lists what the user did by role and label. The agent repeats it with its own judgement and can go wrong on a page that has changed; it is not a deterministic replay.
 - **Hands-free hears everyone** — with the microphone held open, any speech the recognizer picks up is acted on. Actions that may not be undoable still wait for a decision.
 - **Applications are told by name** — an application is the last path segment of what the call names, or the application of the window the action lands in: the one it names, the one under its screen point, or the frontmost one. A point on no window is not asked about, and a renamed shell is not recognized as one.

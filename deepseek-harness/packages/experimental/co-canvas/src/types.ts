@@ -208,7 +208,7 @@ export interface CanvasConfirmation {
 }
 
 /** The kinds of action a confirmation names in words; `other` names the tool itself. */
-export type ActionVerb = 'click' | 'type' | 'press' | 'open' | 'choose' | 'drag' | 'upload' | 'run' | 'launch' | 'close' | 'other'
+export type ActionVerb = 'click' | 'type' | 'write' | 'press' | 'open' | 'choose' | 'drag' | 'upload' | 'run' | 'launch' | 'close' | 'other'
 
 /** The user's answer to a {@link CanvasConfirmation}; `always` also remembers an application. */
 export type CanvasDecision = 'allow' | 'always' | 'deny'
