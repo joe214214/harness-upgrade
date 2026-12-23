@@ -48,6 +48,7 @@ import { looksIrreversible } from './history.ts'
 import { addressed, demonstrationLines, routineMessage, routineNamed, routineSteps, voiceIntent, voiceMessage } from './voice.ts'
 import type { Deed } from './voice.ts'
 import { parseSnapshot } from './refs.ts'
+import { awaitPlace, replayAction, replayHandover } from './replay.ts'
 import { watchInput } from './input-watch.ts'
 import { activeWindow, focusWindow, screenInputReady, sendScreenInput } from './screen-input.ts'
 import type { ScreenInput } from './screen-input.ts'
@@ -55,7 +56,8 @@ import type { InputAct, InputWatch } from './input-watch.ts'
 import type { SnapshotElement } from './refs.ts'
 import type { SideModels } from './sidecar.ts'
 import type {
-  CanvasConfirmation, CanvasControl, CanvasDecision, CanvasFrame, CanvasInput, CanvasMark, CanvasPlan, CanvasPointer, CanvasQuestion, CanvasRect, CanvasRoutine, CanvasState, CanvasSurface,
+  CanvasConfirmation, CanvasControl, CanvasDecision, CanvasFrame, CanvasInput, CanvasMark, CanvasPlan, CanvasPointer, CanvasQuestion, CanvasRect, CanvasReplay, CanvasRoutine, CanvasState,
+  CanvasSurface, RoutineAction,
   DesktopWindow, MarkInput,
   ModelChoice, VoiceInput, VoiceOutcome,
   ScreenMarkOutcome, SideAnswer, CanvasStep,
@@ -71,6 +73,7 @@ export { SIDE_SYSTEM, askSide, listChoices, resolveChoice } from './sidecar.ts'
 export { addressed, demonstrationLines, routineMessage, routineNamed, routineSteps, voiceIntent, voiceMessage } from './voice.ts'
 export type { Deed, Routine, VoiceIntent } from './voice.ts'
 export { isSnapshotRef, parseSnapshot } from './refs.ts'
+export { REPLAY_FIND_MS, awaitPlace, findPlace, replayAction, replayHandover } from './replay.ts'
 export { InputDigest, Xi2Reader, parseKeymap, watchInput } from './input-watch.ts'
 export { MAX_TYPED, activeWindow, focusWindow, screenInputArgs, screenInputReady, sendScreenInput } from './screen-input.ts'
 export type { ScreenInput } from './screen-input.ts'
@@ -268,6 +271,14 @@ const MAX_DEEDS = 40
 const MAX_POINTERS = 5
 const MAX_ROUTINES = 30
 const MAX_OWN_TITLES = 8
+
+/** Whether a saved value is a routine action that can be replayed. */
+function isRoutineAction(value: unknown): value is RoutineAction {
+  const a = value as Partial<Record<keyof RoutineAction, unknown>> | null
+  const p = a?.place as Partial<Record<string, unknown>> | null | undefined
+  return (a?.action === 'click' || a?.action === 'fill' || a?.action === 'key') && typeof a.value === 'string' && typeof a.secret === 'boolean'
+    && p != null && typeof p.tag === 'string' && typeof p.text === 'string' && typeof p.selector === 'string' && typeof p.nth === 'number' && typeof p.count === 'number'
+}
 
 /** Longest part of the agent's reply kept for reading aloud. */
 const SPOKEN_REPLY = 280
@@ -625,6 +636,12 @@ export default class CoCanvas extends TypertRemoteService {
   private demoDelivered = false
   private demoUrl = ''
   private routines: CanvasRoutine[] = []
+  /** The user's inputs through the live view, replayed one after another. */
+  private inputChain: Promise<void> = Promise.resolve()
+  /** What a finished replay did, for the agent's next step. */
+  private replayNotes: string[] = []
+  /** The routine being replayed on the shared browser. */
+  private replayRun: { routine: CanvasRoutine; actions: readonly RoutineAction[]; done: number; waiting: 'password' | null; stop: boolean; resume: CanvasControl } | undefined
   /** Observation of the user's own mouse and keyboard while they hold control of the desktop. */
   private inputWatch: InputWatch | undefined
   private watchStarting = false
@@ -982,7 +999,13 @@ export default class CoCanvas extends TypertRemoteService {
   async saveRoutine(name: string): Promise<CanvasRoutine> {
     const steps = routineSteps(this.demo)
     if (steps.length === 0) throw new RemoteError('co-canvas/no-routine', 'There is nothing to save: take over and do it once first', { id: '' })
-    const routine: CanvasRoutine = { id: randomUUID(), name: name.trim().slice(0, 80) || `Routine ${this.routines.length + 1}`, steps, url: this.demoUrl, at: Date.now() }
+    // Replayable when every step was done on a page, where each element can be found again.
+    const actions = this.demo.flatMap((deed): RoutineAction[] => (deed.place !== undefined && (deed.action === 'click' || deed.action === 'fill' || deed.action === 'key')
+      ? [{ action: deed.action, place: deed.place, value: deed.value, secret: deed.secret }] : []))
+    const routine: CanvasRoutine = {
+      id: randomUUID(), name: name.trim().slice(0, 80) || `Routine ${this.routines.length + 1}`, steps, url: this.demoUrl, at: Date.now(),
+      ...actions.length === this.demo.length && this.demoUrl !== '' ? { actions } : {},
+    }
     this.routines = [routine, ...this.routines].slice(0, MAX_ROUTINES)
     this.demo = []
     await this.saveSettings()
@@ -1002,22 +1025,136 @@ export default class CoCanvas extends TypertRemoteService {
   }
 
   /**
-   * Ask the agent to repeat a saved routine.
+   * Run a saved routine. One whose every step was done on a page is replayed there exactly, without a
+   * model; any other, or with `agent`, is given to the agent to repeat.
    * @param id - the routine.
-   * @throws RemoteError when the routine is not saved or no conversation exists to run it in.
+   * @param mode - `agent` to have the agent repeat it even when it could be replayed.
+   * @throws RemoteError when the routine is not saved, one is already being replayed, or no conversation exists for the agent to run it in.
    */
   @Remote
-  runRoutine(id: string): void {
+  runRoutine(id: string, mode?: 'replay' | 'agent'): void {
     const routine = this.routines.find(candidate => candidate.id === id)
     if (routine === undefined) throw new RemoteError('co-canvas/no-routine', 'That routine is no longer saved', { id })
+    if (this.replayRun !== undefined) throw new RemoteError('co-canvas/routine-running', 'A routine is already running', { id: this.replayRun.routine.id })
+    if (mode !== 'agent' && routine.actions !== undefined && this.browser.page !== undefined) {
+      this.replayRun = { routine, actions: routine.actions, done: 0, waiting: null, stop: false, resume: this.control === 'human' ? 'human' : 'agent' }
+      // The agent waits while the page is operated for the user.
+      if (this.control === 'agent') this.setControl('paused')
+      this.changed()
+      void this.replay(true)
+      return
+    }
+    this.askAgentToRun(routineMessage(routine), routine.name)
+  }
+
+  /** Stop the routine being replayed; what it did so far stays done. */
+  @Remote
+  stopRoutine(): void {
+    const run = this.replayRun
+    if (run === undefined) return
+    run.stop = true
+    // A replay that waits for the user has no loop running to notice.
+    if (run.waiting !== null) this.endReplay()
+  }
+
+  /** Go on with a replay that stopped for the user to fill in a password. */
+  @Remote
+  continueRoutine(): void {
+    const run = this.replayRun
+    if (run?.waiting !== 'password') return
+    run.waiting = null
+    // The password step is the user's; the replay goes on after it.
+    run.done += 1
+    if (this.control !== 'paused') this.setControl('paused')
+    this.changed()
+    void this.replay(false)
+  }
+
+  private askAgentToRun(text: string, name: string): void {
     const agent = this.agent ?? this.latestRoot()
     if (agent === undefined) throw new RemoteError('co-canvas/no-agent', 'Start a conversation with the agent first', {})
     if (this.control !== 'agent') this.setControl('agent')
-    this.brief.noteRequest(`Run the routine "${routine.name}"`)
+    this.brief.noteRequest(`Run the routine "${name}"`)
     agent.steer(createUserMessage({
-      content: [{ type: 'text', text: routineMessage(routine) }],
-      source: { kind: 'dsh-co-canvas', form: 'notice', summary: boundContextSummary(`Run routine: ${routine.name}`) },
+      content: [{ type: 'text', text }],
+      source: { kind: 'dsh-co-canvas', form: 'notice', summary: boundContextSummary(`Run routine: ${name}`) },
     }))
+  }
+
+  /** End the replay: the agent's next step learns what was done on the page, as after any takeover. */
+  private endReplay(): void {
+    const run = this.replayRun
+    if (run === undefined) return
+    this.replayRun = undefined
+    if (run.done > 0) {
+      this.replayNotes = [
+        `The user ran their routine "${run.routine.name}" on the page${run.done < run.actions.length ? `, and stopped it after ${run.done} of its ${run.actions.length} steps` : ''}. Done exactly as they recorded it:`,
+        ...run.routine.steps.slice(0, run.done).map((step, i) => `${i + 1}. ${step}`),
+      ]
+      this.handback = 'human'
+    }
+    if (this.control !== run.resume) this.setControl(run.resume)
+    this.changed()
+  }
+
+  /**
+   * Carry out the routine's steps from where the replay stands. A password step hands the page to the
+   * user; a step that may not be undoable waits for them; a step whose element cannot be found ends the
+   * replay and gives the rest to the agent.
+   */
+  private async replay(fromStart: boolean): Promise<void> {
+    const run = this.replayRun
+    const page = this.browser.page
+    if (run === undefined || page === undefined) return
+    try {
+      // The routine starts where it was recorded; a page that differs only in its fragment is already there.
+      const sameDocument = (a: string, b: string): boolean => a.split('#')[0] === b.split('#')[0]
+      if (fromStart && run.routine.url !== '' && !sameDocument(page.url(), run.routine.url)) await page.goto(run.routine.url, { waitUntil: 'domcontentloaded' })
+      while (run.done < run.actions.length && !run.stop) {
+        const action = run.actions[run.done] as RoutineAction
+        const told = run.routine.steps[run.done] ?? ''
+        if (action.secret) {
+          // A password is never kept, so the user types it themselves.
+          run.waiting = 'password'
+          this.setControl('human')
+          this.changed()
+          return
+        }
+        const target = await awaitPlace(page, action.place)
+        if (run.stop) break
+        if (target === undefined) {
+          this.handOver(run, `its element could not be found on the page as it is now (${told}).`)
+          return
+        }
+        if (action.action !== 'fill' && looksIrreversible('browser_click', `${told} ${action.place.text}`)) {
+          const box = await target.boundingBox().catch(() => null)
+          const decision = await this.confirm({
+            kind: 'irreversible', surface: 'browser', tool: 'routine', action: told, verb: action.action === 'key' ? 'press' : 'click',
+            object: action.place.text === '' ? told : action.place.text, ...box === null ? {} : { rect: { x: box.x, y: box.y, width: box.width, height: box.height } },
+          }, AbortSignal.timeout(this.config.askTimeoutMs))
+          if (decision !== 'allow' && decision !== 'always') break
+        }
+        await replayAction(page, target, action)
+        run.done += 1
+        this.changed()
+      }
+      this.endReplay()
+    } catch (error: unknown) {
+      this.handOver(run, `it failed on the page (${error instanceof Error ? error.message.split('\n')[0] : String(error)}).`)
+    }
+  }
+
+  /** End a replay that cannot go on and give what remains to the agent, when there is one to give it to. */
+  private handOver(run: NonNullable<CoCanvas['replayRun']>, why: string): void {
+    this.replayRun = undefined
+    try {
+      this.askAgentToRun(replayHandover(run.routine.name, run.routine.steps, run.done, why), run.routine.name)
+    } catch (error: unknown) {
+      // No conversation to hand it to: the replay just ends where it stopped.
+      void error
+      if (this.control !== run.resume) this.setControl(run.resume)
+    }
+    this.changed()
   }
 
   /**
@@ -1381,7 +1518,10 @@ export default class CoCanvas extends TypertRemoteService {
   @Remote
   async input(input: CanvasInput): Promise<void> {
     if (this.control !== 'human') throw new RemoteError('co-canvas/not-in-control', 'Take control before operating the browser', { control: this.control })
-    await this.browser.input(input)
+    // Keys arrive faster than the page takes them: each waits for the one before, or typed characters change places.
+    const sent = this.inputChain.then(() => this.browser.input(input))
+    this.inputChain = sent.catch(() => undefined)
+    await sent
   }
 
   /**
@@ -1431,7 +1571,9 @@ export default class CoCanvas extends TypertRemoteService {
           // agent is idle, when nothing else could have pressed a key on its page.
           const idle = this.control === 'agent' && !this.busy && Date.now() > this.actingUntil
           if (this.control === 'agent' && !idle) return
-          this.noteDeed({ action: message.action, what: message.what, value: message.value, secret: message.secret }, page.url())
+          // A replay's own clicks are the routine being done, not a new demonstration.
+          if (this.replayRun !== undefined && this.replayRun.waiting === null) return
+          this.noteDeed({ action: message.action, what: message.what, value: message.value, secret: message.secret, ...message.place === undefined ? {} : { place: message.place } }, page.url())
           // The agent's next step learns that the screen is no longer as it left it.
           if (idle) this.handback = 'human'
           this.changed()
@@ -1487,6 +1629,7 @@ export default class CoCanvas extends TypertRemoteService {
       approval: this.approvals[0] ?? null,
       demonstration: routineSteps(this.demo),
       routines: this.routines,
+      replay: this.replayRun === undefined ? null : this.replayState(this.replayRun),
       attention: attentionOf({
         failed: this.failure !== undefined, waiting: this.question !== undefined || this.confirmation !== undefined || this.approvals.length > 0,
         held: this.control !== 'agent', busy: this.busy,
@@ -1661,6 +1804,10 @@ export default class CoCanvas extends TypertRemoteService {
     this.changed()
   }
 
+  private replayState(run: NonNullable<CoCanvas['replayRun']>): CanvasReplay {
+    return { id: run.routine.id, name: run.routine.name, done: run.done, total: run.actions.length, waiting: run.waiting }
+  }
+
   /** Pointers still true of the page: one drawn on a page the browser has left is withdrawn. */
   private currentPointers(url: string): CanvasPointer[] {
     const kept = this.pointers.filter(pointer => pointer.surface === 'desktop' || pointer.url === url)
@@ -1703,7 +1850,8 @@ export default class CoCanvas extends TypertRemoteService {
     const source = frames[Symbol.asyncIterator]()
     try {
       for (;;) {
-        if (this.control === 'paused') await this.untilLive(signal)
+        // A replay pauses the agent but moves the page: the viewer keeps seeing it.
+        if (this.control === 'paused' && this.replayRun === undefined) await this.untilLive(signal)
         if (signal.aborted) return
         const next = await source.next()
         if (next.done === true) return
@@ -1716,7 +1864,7 @@ export default class CoCanvas extends TypertRemoteService {
 
   private untilLive(signal: AbortSignal): Promise<void> {
     const { promise, resolve } = Promise.withResolvers<undefined>()
-    const check = (): void => { if (this.control !== 'paused' || signal.aborted) resolve(undefined) }
+    const check = (): void => { if (this.control !== 'paused' || this.replayRun !== undefined || signal.aborted) resolve(undefined) }
     this.listeners.add(check)
     signal.addEventListener('abort', check, { once: true })
     return promise.finally(() => {
@@ -1928,7 +2076,13 @@ export default class CoCanvas extends TypertRemoteService {
         this.routines = saved.routines.flatMap((value): CanvasRoutine[] => {
           const r = value as Partial<Record<keyof CanvasRoutine, unknown>> | null
           if (typeof r?.id !== 'string' || typeof r.name !== 'string' || !Array.isArray(r.steps)) return []
-          return [{ id: r.id, name: r.name, steps: r.steps.filter((step): step is string => typeof step === 'string'), url: typeof r.url === 'string' ? r.url : '', at: typeof r.at === 'number' ? r.at : 0 }]
+          const steps = r.steps.filter((step): step is string => typeof step === 'string')
+          const actions = Array.isArray(r.actions) ? r.actions.filter(isRoutineAction) : []
+          return [{
+            id: r.id, name: r.name, steps, url: typeof r.url === 'string' ? r.url : '', at: typeof r.at === 'number' ? r.at : 0,
+            // Only a complete list can be replayed.
+            ...actions.length > 0 && actions.length === steps.length ? { actions } : {},
+          }]
         }).slice(0, MAX_ROUTINES)
       }
     } catch (error) {
@@ -2164,7 +2318,7 @@ export default class CoCanvas extends TypertRemoteService {
   private takePending(): { pending: PendingMark[]; handback: CanvasControl | undefined; demonstration: string[]; shots: PendingMark[] } | undefined {
     if (this.pending.length === 0 && this.handback === undefined) return undefined
     if (this.deeds.length > 0) this.demoDelivered = true
-    const demonstration = demonstrationLines(this.deeds.splice(0), MAX_DEEDS)
+    const demonstration = [...this.replayNotes.splice(0), ...demonstrationLines(this.deeds.splice(0), MAX_DEEDS)]
     const shots = demonstration.length === 0 ? [] : this.deedShots.splice(0)
     if (shots.length > 0) demonstration.push(`Screenshots of the last ${shots.length === 1 ? 'place' : `${shots.length} places`} they clicked on the desktop follow in order, the point drawn in red.`)
     const taken = { pending: this.pending.splice(0), handback: this.handback, demonstration, shots }

@@ -783,10 +783,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'id', description: 'the routine.' }],
       },
       {
-        signature: '@Remote runRoutine(id: string): void',
-        description: 'Ask the agent to repeat a saved routine.',
-        parameters: [{ name: 'id', description: 'the routine.' }],
-        throws: ['RemoteError when the routine is not saved or no conversation exists to run it in.'],
+        signature: '@Remote runRoutine(id: string, mode?: \'replay\' | \'agent\'): void',
+        description: 'Run a saved routine. One whose every step was done on a page is replayed there exactly, without a model; any other, or with `agent`, is given to the agent to repeat.',
+        parameters: [{ name: 'id', description: 'the routine.' }, { name: 'mode', description: '`agent` to have the agent repeat it even when it could be replayed.' }],
+        throws: ['RemoteError when the routine is not saved, one is already being replayed, or no conversation exists for the agent to run it in.'],
+      },
+      {
+        signature: '@Remote stopRoutine(): void',
+        description: 'Stop the routine being replayed; what it did so far stays done.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote continueRoutine(): void',
+        description: 'Go on with a replay that stopped for the user to fill in a password.',
+        parameters: [],
       },
       {
         signature: '@Remote async setWakeWord(on: boolean): Promise<void>',
@@ -8253,12 +8263,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CanvasRect {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
   },
   {
+    name: 'CanvasReplay',
+    declaration: 'export interface CanvasReplay {\n    readonly id: string;\n    readonly name: string;\n    readonly done: number;\n    readonly total: number;\n    readonly waiting: \'password\' | null;\n}',
+  },
+  {
     name: 'CanvasRoutine',
-    declaration: 'export interface CanvasRoutine {\n    readonly id: string;\n    readonly name: string;\n    readonly steps: readonly string[];\n    readonly url: string;\n    readonly at: number;\n}',
+    declaration: 'export interface CanvasRoutine {\n    readonly id: string;\n    readonly name: string;\n    readonly steps: readonly string[];\n    readonly actions?: readonly RoutineAction[];\n    readonly url: string;\n    readonly at: number;\n}',
   },
   {
     name: 'CanvasState',
-    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly steps: readonly CanvasStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n    readonly confirmation: CanvasConfirmation | null;\n    readonly plan: CanvasPlan | null;\n    readonly apps: readonly string[];\n    readonly attention: CanvasAttention;\n    readonly pointers: readonly CanvasPointer[];\n    readonly wakeWord: boolean;\n    readonly lastReply: {\n        readonly at: number;\n        readonly text: string;\n    } | null;\n    readonly yielded: boolean;\n    readonly approval: {\n        readonly tool: string;\n        readonly reason: string;\n    } | null;\n    readonly demonstration: readonly string[];\n    readonly routines: readonly CanvasRoutine[];\n}',
+    declaration: 'export interface CanvasState {\n    readonly connected: boolean;\n    readonly failure: string | null;\n    readonly url: string;\n    readonly title: string;\n    readonly control: CanvasControl;\n    readonly brief: TaskBrief | null;\n    readonly answers: readonly SideAnswer[];\n    readonly askModel: ModelChoice | null;\n    readonly pauseOnAsk: boolean;\n    readonly steps: readonly CanvasStep[];\n    readonly desktop: boolean;\n    readonly question: CanvasQuestion | null;\n    readonly pending: readonly CanvasMark[];\n    readonly drafts: readonly CanvasMark[];\n    readonly busy: boolean;\n    readonly viewport: {\n        readonly width: number;\n        readonly height: number;\n    };\n    readonly confirmation: CanvasConfirmation | null;\n    readonly plan: CanvasPlan | null;\n    readonly apps: readonly string[];\n    readonly attention: CanvasAttention;\n    readonly pointers: readonly CanvasPointer[];\n    readonly wakeWord: boolean;\n    readonly lastReply: {\n        readonly at: number;\n        readonly text: string;\n    } | null;\n    readonly yielded: boolean;\n    readonly approval: {\n        readonly tool: string;\n        readonly reason: string;\n    } | null;\n    readonly demonstration: readonly string[];\n    readonly routines: readonly CanvasRoutine[];\n    readonly replay: CanvasReplay | null;\n}',
   },
   {
     name: 'CanvasStep',
@@ -9231,6 +9245,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EditGoalRequest',
     declaration: 'export interface EditGoalRequest {\n    readonly objective?: string;\n    readonly maxGoalRounds?: number;\n}',
+  },
+  {
+    name: 'ElementPlace',
+    declaration: 'export interface ElementPlace {\n    readonly tag: string;\n    readonly text: string;\n    readonly selector: string;\n    readonly nth: number;\n    readonly count: number;\n}',
   },
   {
     name: 'EncodedFileAttachment',
@@ -11290,7 +11308,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'OverlayMessage',
-    declaration: 'export type OverlayMessage = {\n    readonly type: \'hello\';\n} | {\n    readonly type: \'mark\';\n    readonly shape: \'box\' | \'point\';\n    readonly rect: {\n        x: number;\n        y: number;\n        width: number;\n        height: number;\n    };\n    readonly note: string;\n} | {\n    readonly type: \'control\';\n    readonly control: \'agent\' | \'paused\';\n} | {\n    readonly type: \'answer\';\n    readonly questionId: string;\n} | {\n    readonly type: \'ask\';\n    readonly question: string;\n} | {\n    readonly type: \'send\';\n    readonly note: string;\n} | {\n    readonly type: \'touch\';\n} | {\n    readonly type: \'did\';\n    readonly action: \'click\' | \'fill\' | \'key\';\n    readonly what: string;\n    readonly value: string;\n    readonly secret: boolean;\n};',
+    declaration: 'export type OverlayMessage = {\n    readonly type: \'hello\';\n} | {\n    readonly type: \'mark\';\n    readonly shape: \'box\' | \'point\';\n    readonly rect: {\n        x: number;\n        y: number;\n        width: number;\n        height: number;\n    };\n    readonly note: string;\n} | {\n    readonly type: \'control\';\n    readonly control: \'agent\' | \'paused\';\n} | {\n    readonly type: \'answer\';\n    readonly questionId: string;\n} | {\n    readonly type: \'ask\';\n    readonly question: string;\n} | {\n    readonly type: \'send\';\n    readonly note: string;\n} | {\n    readonly type: \'touch\';\n} | {\n    readonly type: \'did\';\n    readonly action: \'click\' | \'fill\' | \'key\';\n    readonly what: string;\n    readonly value: string;\n    readonly secret: boolean;\n    readonly place?: ElementPlace;\n};',
   },
   {
     name: 'OverlayState',
@@ -12063,6 +12081,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReviewVerdict',
     declaration: 'export type ReviewVerdict = \'approved\' | \'changes-requested\' | \'commented\' | \'dismissed\';',
+  },
+  {
+    name: 'RoutineAction',
+    declaration: 'export interface RoutineAction {\n    readonly action: \'click\' | \'fill\' | \'key\';\n    readonly place: ElementPlace;\n    readonly value: string;\n    readonly secret: boolean;\n}',
   },
   {
     name: 'RpcId',

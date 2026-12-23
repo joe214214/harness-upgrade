@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { CanvasConfirmation, CanvasDecision, CanvasPlan, CanvasPointer, CanvasRoutine } from '@deepseek-ai/dsh-co-canvas/types'
+import type { CanvasConfirmation, CanvasDecision, CanvasPlan, CanvasPointer, CanvasReplay, CanvasRoutine } from '@deepseek-ai/dsh-co-canvas/types'
 import css from './CanvasBody.module.css'
 
 type T = PropsLocale<'coCanvas'>['t']
@@ -27,7 +27,7 @@ export function ConfirmBanner({ confirmation, decide, t }: {
       if (event.key === 'Escape') { event.preventDefault(); decide('deny') }
     }}>
     <div className={css.confirmText}>
-      <strong>{app ? t('confirm.app', { app: confirmation.app ?? '' }) : t('confirm.wants', { what: t(`verb.${confirmation.verb}`, { object: confirmation.object }) })}</strong>
+      <strong>{app ? t('confirm.app', { app: confirmation.app ?? '' }) : t(confirmation.tool === 'routine' ? 'confirm.routine' : 'confirm.wants', { what: t(`verb.${confirmation.verb}`, { object: confirmation.object }) })}</strong>
       {!app && <span>{t('confirm.undo')}</span>}
       {!app && <span className={css.confirmHint}>{t(confirmation.rect === undefined ? 'confirm.noBox' : 'confirm.box')}</span>}
       <span className={css.confirmHint}>{t('confirm.keys')}</span>
@@ -126,7 +126,7 @@ export function RoutineCard({ demonstration, routines, save, run, remove, t }: {
   readonly demonstration: readonly string[]
   readonly routines: readonly CanvasRoutine[]
   readonly save: (name: string) => void
-  readonly run: (id: string) => void
+  readonly run: (id: string, mode?: 'replay' | 'agent') => void
   readonly remove: (id: string) => void
   readonly t: T
 }): ReactNode {
@@ -147,11 +147,36 @@ export function RoutineCard({ demonstration, routines, save, run, remove, t }: {
     </>}
     {routines.length > 0 && <ul className={css.list}>
       {routines.map(routine => <li key={routine.id} className={css.item} title={routine.steps.map((step, i) => `${i + 1}. ${step}`).join('\n')}>
-        <span className={css.itemText}>{routine.name} <span className={css.status}>· {t('routine.steps', { n: String(routine.steps.length) })}</span></span>
-        <Button size="sm" variant="outline" onClick={() => { run(routine.id) }}>{t('routine.run')}</Button>
+        <span className={css.itemText}>{routine.name} <span className={css.status}>· {t('routine.steps', { n: String(routine.steps.length) })} · {t(routine.actions === undefined ? 'routine.byAgent' : 'routine.exact')}</span></span>
+        <Button size="sm" variant="outline" title={t(routine.actions === undefined ? 'routine.byAgent.hint' : 'routine.exact.hint')} onClick={() => { run(routine.id) }}>{t('routine.run')}</Button>
+        {routine.actions !== undefined && <Button size="sm" variant="ghost" title={t('routine.byAgent.hint')} onClick={() => { run(routine.id, 'agent') }}>{t('routine.askAgent')}</Button>}
         <Button size="sm" variant="ghost" onClick={() => { remove(routine.id) }}>{t('routine.delete')}</Button>
       </li>)}
     </ul>}
     {routines.length > 0 && <span className={css.confirmHint}>{t('routine.hint', { name: routines[0]?.name ?? '' })}</span>}
   </section>
+}
+
+/**
+ * Render the routine being replayed: how far it is, a way to stop it, and a way to go on after a password.
+ * @param props - the replay, its two actions, and localized copy.
+ * @returns the banner, or nothing while no routine is replayed.
+ */
+export function ReplayBanner({ replay, stop, goOn, t }: {
+  readonly replay: CanvasReplay | null
+  readonly stop: () => void
+  readonly goOn: () => void
+  readonly t: T
+}): ReactNode {
+  if (replay === null) return null
+  return <div className={css.yield} role="status">
+    <span className={css.confirmText}>
+      <strong>{t('replay.title', { name: replay.name, done: String(replay.done), total: String(replay.total) })}</strong>
+      <span className={css.confirmHint}>{t(replay.waiting === 'password' ? 'replay.password' : 'replay.hint')}</span>
+    </span>
+    <span className={css.group}>
+      <Button size="sm" variant="ghost" onClick={stop}>{t('replay.stop')}</Button>
+      {replay.waiting === 'password' && <Button size="sm" variant="primary" onClick={goOn}>{t('replay.continue')}</Button>}
+    </span>
+  </div>
 }

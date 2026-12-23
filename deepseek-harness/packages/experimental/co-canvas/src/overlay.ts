@@ -16,6 +16,8 @@ export const OVERLAY_BINDING = '__dshCoCanvas'
 /** Element name of the toolbar host, hidden while the Host grounds or crops a mark. */
 export const OVERLAY_TAG = 'dsh-co-canvas'
 
+import type { ElementPlace } from './types.ts'
+
 /** Messages from the toolbar. Coordinates are viewport CSS pixels. */
 export type OverlayMessage =
   | { readonly type: 'hello' }
@@ -27,7 +29,7 @@ export type OverlayMessage =
   /** Something the user did on the page themselves while the agent did not hold control. */
   /** The user pressed a mouse button, a key or the wheel on the page while the agent held control. */
   | { readonly type: 'touch' }
-  | { readonly type: 'did'; readonly action: 'click' | 'fill' | 'key'; readonly what: string; readonly value: string; readonly secret: boolean }
+  | { readonly type: 'did'; readonly action: 'click' | 'fill' | 'key'; readonly what: string; readonly value: string; readonly secret: boolean; readonly place?: ElementPlace }
 
 /** State the Host pushes to the toolbar after every change. */
 export interface OverlayState {
@@ -143,9 +145,30 @@ export const OVERLAY_SOURCE = String.raw`(() => {
   // learns how they did it. Only user-generated events count, and a password's value never leaves the page.
   const describe = (el) => {
     const role = el.getAttribute('role') || ({ A: 'link', BUTTON: 'button', SELECT: 'list', TEXTAREA: 'text box' })[el.tagName] || (el.tagName === 'INPUT' ? (el.type === 'checkbox' ? 'checkbox' : el.type === 'radio' ? 'radio button' : el.type === 'submit' || el.type === 'button' ? 'button' : 'text box') : el.tagName.toLowerCase())
-    const label = el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].textContent) || el.getAttribute('placeholder') || el.getAttribute('name') || (el.tagName === 'INPUT' ? el.value && (el.type === 'submit' || el.type === 'button') ? el.value : '' : el.textContent) || ''
+    const ownText = el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' ? el.textContent : ''
+    const label = el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].textContent.replace(ownText, '')) || el.getAttribute('placeholder') || el.getAttribute('name') || (el.tagName === 'INPUT' ? el.value && (el.type === 'submit' || el.type === 'button') ? el.value : '' : el.textContent) || ''
     const text = String(label).replace(/\s+/g, ' ').trim().slice(0, 80)
     return text ? role + ' "' + text + '"' : role
+  }
+  // How to find an element again: a path from the nearest ancestor with an id, what it says, and its
+  // place among elements of the same tag that say the same. Read when the action happens, before it changes the page.
+  const placeOf = (el) => {
+    const short = (s) => (s || '').replace(/\s+/g, ' ').trim().slice(0, 80)
+    const tag = el.tagName.toLowerCase()
+    const text = short(el.innerText || (el.type === 'password' ? '' : el.value) || '')
+    const segment = (node) => {
+      if (node.id) return '#' + CSS.escape(node.id)
+      const same = [...node.parentElement.children].filter((c) => c.tagName === node.tagName)
+      const name = node.tagName.toLowerCase()
+      return same.length > 1 ? name + ':nth-of-type(' + (same.indexOf(node) + 1) + ')' : name
+    }
+    const parts = []
+    for (let node = el; node && node.nodeType === 1 && node !== document.documentElement; node = node.parentElement) {
+      parts.unshift(segment(node))
+      if (node.id) break
+    }
+    const peers = [...document.querySelectorAll(tag)].filter((c) => short(c.innerText || (c.type === 'password' ? '' : c.value) || '') === text)
+    return { tag, text, selector: parts.join(' > '), nth: peers.indexOf(el) + 1, count: peers.length }
   }
   // The first press on the page while the agent works is reported at once, so the agent can step aside;
   // what follows within a few seconds is the user's own doing even before the new state arrives.
@@ -168,18 +191,19 @@ export const OVERLAY_SOURCE = String.raw`(() => {
     if (!mine(event) || drawing) return
     const el = event.target.closest('a,button,input,select,textarea,label,summary,[role],[onclick]') || event.target
     if (el.matches('input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]),textarea,select')) return
-    send({ type: 'did', action: 'click', what: describe(el), value: '', secret: false })
+    send({ type: 'did', action: 'click', what: describe(el), value: '', secret: false, place: placeOf(el) })
   }, options)
   window.addEventListener('change', (event) => {
     if (!mine(event) || !event.target.matches('input,textarea,select')) return
     const el = event.target
     if (el.type === 'checkbox' || el.type === 'radio') return
     const secret = el.type === 'password'
-    send({ type: 'did', action: 'fill', what: describe(el), value: secret ? '' : String(el.value).slice(0, 200), secret })
+    // The place is read with the field's earlier text unknown, so a filled field is found by its path alone.
+    send({ type: 'did', action: 'fill', what: describe(el), value: secret ? '' : String(el.value).slice(0, 200), secret, place: { ...placeOf(el), text: '' } })
   }, options)
   window.addEventListener('keydown', (event) => {
     if (!mine(event) || event.key !== 'Enter' || !event.target.matches('input,textarea')) return
-    send({ type: 'did', action: 'key', what: describe(event.target), value: 'Enter', secret: false })
+    send({ type: 'did', action: 'key', what: describe(event.target), value: 'Enter', secret: false, place: { ...placeOf(event.target), text: '' } })
   }, options)
   }
   window.__dshCoCanvasState = (next) => { state = next; render() }

@@ -109,11 +109,19 @@ Owner of the shared browser and of the user's marks and control.
 @Remote async deleteRoutine(id: string): Promise<void>
 
 /**
- * Ask the agent to repeat a saved routine.
+ * Run a saved routine. One whose every step was done on a page is replayed there exactly, without a
+ * model; any other, or with `agent`, is given to the agent to repeat.
  * @param id - the routine.
- * @throws RemoteError when the routine is not saved or no conversation exists to run it in.
+ * @param mode - `agent` to have the agent repeat it even when it could be replayed.
+ * @throws RemoteError when the routine is not saved, one is already being replayed, or no conversation exists for the agent to run it in.
  */
-@Remote runRoutine(id: string): void
+@Remote runRoutine(id: string, mode?: 'replay' | 'agent'): void
+
+/** Stop the routine being replayed; what it did so far stays done. */
+@Remote stopRoutine(): void
+
+/** Go on with a replay that stopped for the user to fill in a password. */
+@Remote continueRoutine(): void
 
 /**
  * Choose whether hands-free listening needs the agent to be addressed.

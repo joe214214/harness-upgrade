@@ -5,6 +5,8 @@
  * @module @deepseek-ai/dsh-co-canvas/voice
  */
 
+import type { ElementPlace } from './types.ts'
+
 /** What an utterance asks for. */
 export type VoiceIntent = 'pause' | 'resume' | 'allow' | 'decline' | 'take' | 'handBack' | 'status' | 'ask' | 'tell'
 
@@ -77,6 +79,8 @@ export interface Deed {
   readonly value: string
   /** The field is a password: its value is never reported. */
   readonly secret: boolean
+  /** How to find the element again on the page, for an action done in the shared browser. */
+  readonly place?: ElementPlace
 }
 
 /**

@@ -10,7 +10,7 @@ import type { CanvasInjected } from './face.ts'
 import { Answers } from './Answers.tsx'
 import { BriefCard } from './Brief.tsx'
 import { StepStrip } from './StepStrip.tsx'
-import { AppsRow, ConfirmBanner, PlanCard, PointerList, RoutineCard } from './Oversight.tsx'
+import { AppsRow, ConfirmBanner, PlanCard, PointerList, ReplayBanner, RoutineCard } from './Oversight.tsx'
 import { Hud, useFloat } from './Hud.tsx'
 import { useVoice } from './useVoice.ts'
 import type {} from './locales.ts'
@@ -60,7 +60,7 @@ const shapeOf = (shape: MarkShape, start: Point, end: Point): MarkShape => (Math
 export function CanvasBody({
   t, useCanvas, useFrame, useDesktopFrame, mark, removeMark, setControl, input, answer, markScreen,
   send, ask, askModels, setAskModel, setPauseOnAsk, editGoal, stepFrame, rewind, decide, revokeApp, editPlan, voice: sendVoice, dismissPointer,
-  saveRoutine, deleteRoutine, runRoutine, present, setWakeWord,
+  saveRoutine, deleteRoutine, runRoutine, stopRoutine, continueRoutine, present, setWakeWord,
 }: PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'coCanvas'> & InjectFace<CanvasInjected>): ReactNode {
   const state = useCanvas(s => s)
   const [view, setView] = useState<CanvasSurface>('desktop')
@@ -131,7 +131,7 @@ export function CanvasBody({
   const busy = state?.busy ?? false
   const wasBusy = useRef(false)
   useEffect(() => {
-    if (confirmation !== null) say(confirmation.kind === 'app' ? t('say.app', { app: confirmation.app ?? '' }) : t('say.confirm', { action: t(`verb.${confirmation.verb}`, { object: confirmation.object }) }))
+    if (confirmation !== null) say(confirmation.kind === 'app' ? t('say.app', { app: confirmation.app ?? '' }) : t(confirmation.tool === 'routine' ? 'say.routine' : 'say.confirm', { action: t(`verb.${confirmation.verb}`, { object: confirmation.object }) }))
     // Only a new confirmation speaks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirmation?.id])
@@ -203,7 +203,8 @@ export function CanvasBody({
   const canRewind = text.trim() !== '' || stepMarks.length > 0
 
   // Holding the space bar anywhere in the panel talks, which leaves the mouse free to point at the view.
-  const typing = (target: EventTarget): boolean => target instanceof HTMLElement && target.closest('input, textarea, button, select, [contenteditable]') !== null
+  // Keys pressed on the live view while the user holds control are typed into the page, the space bar included.
+  const typing = (target: EventTarget): boolean => target instanceof HTMLElement && target.closest('input, textarea, button, select, [contenteditable], [data-human="true"]') !== null
   return <div className={css.body}
     onKeyDown={(event) => { if (event.key === ' ' && !event.repeat && !typing(event.target)) { event.preventDefault(); voice.start() } }}
     onKeyUp={(event) => { if (event.key === ' ' && voice.recording() && !typing(event.target)) { event.preventDefault(); voice.stop() } }}>
@@ -244,12 +245,14 @@ export function CanvasBody({
     {voice.talk !== 'idle' && <div className={css.heard} role="status" data-live>{t(voice.talk === 'listening' ? 'voice.listening' : 'voice.working')}</div>}
     {voice.talk === 'idle' && voice.heard !== null && <div className={css.heard} role="status">{voice.heard}</div>}
     {voice.talk === 'idle' && voice.heard === null && voice.handsFree && <div className={css.heard} role="status" data-live>{t(state?.wakeWord === false ? 'handsFree.on' : 'handsFree.wake')}</div>}
-    <div className={css.status} data-control={control}>{controlText}{where}</div>
+    {/* A replay says what is happening in its own banner. */}
+    {state?.replay == null && <div className={css.status} data-control={control}>{controlText}{where}</div>}
     {human && desktop && <div className={css.confirmHint}>{t('control.recorded')}</div>}
     {notice !== null && <div className={css.status} role="alert">{notice}</div>}
     {state?.approval != null && <div className={css.yield} role="status">
       <span className={css.confirmText}><strong>{t('approval.title')}</strong><span className={css.confirmHint}>{state.approval.tool}{state.approval.reason === '' ? '' : ` — ${state.approval.reason}`}</span></span>
     </div>}
+    <ReplayBanner replay={state?.replay ?? null} stop={() => { report(stopRoutine()) }} goOn={() => { report(continueRoutine()) }} t={t} />
     {state?.yielded === true && <div className={css.yield} role="status">
       <span className={css.confirmText}><strong>{t('yielded.title')}</strong><span className={css.confirmHint}>{t('yielded.hint')}</span></span>
       <Button size="sm" variant="primary" onClick={() => { report(setControl('agent')) }}>{t('resume')}</Button>
@@ -298,7 +301,7 @@ export function CanvasBody({
     </div>}
     <PointerList pointers={pointers} dismiss={(id) => { report(dismissPointer(id)) }} t={t} />
     <RoutineCard demonstration={state?.demonstration ?? []} routines={state?.routines ?? []} t={t}
-      save={(name) => { report(saveRoutine(name)) }} run={(id) => { report(runRoutine(id)) }} remove={(id) => { report(deleteRoutine(id)) }} />
+      save={(name) => { report(saveRoutine(name)) }} run={(id, mode) => { report(runRoutine(id, mode)) }} remove={(id) => { report(deleteRoutine(id)) }} />
     <PlanCard plan={state?.plan ?? null} editPlan={(index, removed, note) => { report(editPlan(index, removed, note)) }} t={t} />
     <AppsRow apps={state?.apps ?? []} revokeApp={(app) => { report(revokeApp(app)) }} t={t} />
     <Answers answers={answers} askModel={state?.askModel ?? null} pauseOnAsk={state?.pauseOnAsk ?? false}
