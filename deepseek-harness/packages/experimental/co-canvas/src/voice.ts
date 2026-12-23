@@ -76,3 +76,52 @@ export function demonstrationLines(deeds: readonly Deed[], max: number): string[
   })
   return lines
 }
+
+/** Something the user taught by doing it once, kept to be run again. */
+export interface Routine {
+  readonly id: string
+  readonly name: string
+  /** What the user did, one line per action, as the agent was told. */
+  readonly steps: readonly string[]
+  /** Page the demonstration started on; empty when it was not in the browser. */
+  readonly url: string
+  /** Epoch milliseconds when it was saved. */
+  readonly at: number
+}
+
+/**
+ * One line per action of a demonstration, without the numbering and the heading.
+ * @param deeds - what the user did, oldest first.
+ * @returns the steps to keep.
+ */
+export function routineSteps(deeds: readonly Deed[]): string[] {
+  return demonstrationLines(deeds, deeds.length).slice(1).map(line => line.replace(/^\d+\. /u, ''))
+}
+
+/**
+ * Text that asks the agent to repeat a routine.
+ * @param routine - the saved routine.
+ * @returns the message body.
+ */
+export function routineMessage(routine: Routine): string {
+  return [
+    '<user_routine>',
+    `The user asks you to run "${routine.name}", which they taught you by doing it once themselves${routine.url === '' ? '' : ` starting at ${routine.url}`}. They did:`,
+    ...routine.steps.map((step, i) => `${i + 1}. ${step}`),
+    'Do the same now. The page may have changed since: find each element by what it is, not by where it was. Where a step filled in a password, stop and let the user fill it in.',
+    '</user_routine>',
+  ].join('\n')
+}
+
+/**
+ * Find the routine an utterance asks to run: "run weekly report", "执行 周报".
+ * @param text - the transcript.
+ * @param routines - the saved routines.
+ * @returns the routine, or undefined when the utterance names none.
+ */
+export function routineNamed(text: string, routines: readonly Routine[]): Routine | undefined {
+  const match = /^(?:run|do|start|play|运行|执行|跑一下|做一下)\s*(.+?)[.!。！\s]*$/iu.exec(text.trim())
+  const wanted = match?.[1]?.toLowerCase()
+  if (wanted === undefined || wanted === '') return undefined
+  return routines.find(routine => routine.name.toLowerCase() === wanted) ?? routines.find(routine => routine.name.toLowerCase().includes(wanted) || wanted.includes(routine.name.toLowerCase()))
+}

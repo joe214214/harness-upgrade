@@ -55,7 +55,10 @@ function registerUi(ctx: Context): void {
     decide: (id, decision) => unwrap(remote.decide(id, decision)),
     revokeApp: app => unwrap(remote.revokeApp(app)),
     editPlan: (index, removed, note) => unwrap(remote.editPlan(index, removed, note)),
-    markScreen: (delayMs, locale, defaultQuestion) => unwrap(remote.markScreen(delayMs, locale, defaultQuestion)),
+    markScreen: (delayMs, locale, defaultQuestion, hold) => unwrap(remote.markScreen(delayMs, locale, defaultQuestion, hold)),
+    saveRoutine: name => unwrap(remote.saveRoutine(name)),
+    deleteRoutine: id => unwrap(remote.deleteRoutine(id)),
+    runRoutine: id => unwrap(remote.runRoutine(id)),
   }
   ctx.effect(() => ctx.sidebarRightTabs.register({
     id: CO_CANVAS_ID, kind: 'co-canvas', title: () => t('title'),

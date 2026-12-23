@@ -48,6 +48,7 @@ jobs:
           packages/multimodal
           packages/memory/memory
           packages/experimental/co-canvas
+          packages/experimental/client-ui-co-canvas
           packages/experimental/agent-bridge
           packages/experimental/tool-read-video
           packages/experimental/tool-read-audio

@@ -48,17 +48,20 @@
   en: df704b2c095eca81
   zh: db04c26ea5ac0405
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/decisions-the-user-makes:
-  en: 75fda60a47b84275
-  zh: 59c4394b1f246baf
+  en: a8e2466bdb591978
+  zh: a567ad2dfc3a408b
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/speaking-showing-and-being-shown:
-  en: f4c2848122a49a4f
-  zh: a4a47123e99a456e
+  en: bce5466befa2e1d5
+  zh: b82a82341d0e231c
+/deepseek-ai-dsh-co-canvas/understand-the-implementation/hands-free-the-floating-window-and-routines:
+  en: 9c15755343f7f6f0
+  zh: 5188d27d30ea9acf
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/subagents:
   en: e32b94242495ce43
   zh: 461a93e04919e4fd
 /deepseek-ai-dsh-co-canvas/understand-the-implementation/source-map:
-  en: 05e1e790695eb772
-  zh: ee5d40e7d4bfc48c
+  en: a47bf03d533b30b8
+  zh: b377053f5b167ece
 /deepseek-ai-dsh-co-canvas/further-exploration:
   en: ac3c50ab35940b21
   zh: 9ef1a832b78b46f4
@@ -207,8 +210,8 @@
   en: aa6384b12232a60a
   zh: e0d55000e3173f3e
 /deepseek-ai-dsh-co-canvas/known-limitations-and-deferred-work:
-  en: 3095c77dba3569bf
-  zh: acaa57b2c0742d0a
+  en: ce80cca41451a8d6
+  zh: 62e07c52e6707faf
 /deepseek-ai-dsh-co-canvas/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 9c6918ce849f6c93

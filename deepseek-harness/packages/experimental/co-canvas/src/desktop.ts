@@ -144,6 +144,37 @@ export function actionWindow(
   }
 }
 
+/** What a desktop action is aimed at, read from its arguments. */
+export interface DesktopAim {
+  readonly pid?: number
+  readonly windowId?: string
+  /** The point the action names: inside its window, or on the screen when `screen` is set. */
+  readonly point?: { readonly x: number; readonly y: number }
+  /** The action addresses the whole desktop and not one window: its point is in screen coordinates. */
+  readonly screen: boolean
+}
+
+/**
+ * Read what a desktop action is aimed at. The process and window may be given at the top level or
+ * inside `target`; an action that names neither, or whose target is the desktop, addresses the screen.
+ * @param args - the tool call's arguments.
+ * @returns the aim.
+ */
+export function desktopAim(args: Readonly<Record<string, unknown>>): DesktopAim {
+  const target = typeof args.target === 'object' && args.target !== null ? args.target as Record<string, unknown> : {}
+  const number = (value: unknown): number | undefined => (typeof value === 'number' && value > 0 ? value : undefined)
+  const pid = number(args.pid) ?? number(target.pid)
+  const rawWindow = args.window_id ?? target.window_id
+  const windowId = (typeof rawWindow === 'number' && rawWindow > 0) || (typeof rawWindow === 'string' && rawWindow !== '') ? String(rawWindow) : undefined
+  const screen = args.scope === 'desktop' || target.kind === 'desktop' || (pid === undefined && windowId === undefined)
+  return {
+    ...pid === undefined || screen ? {} : { pid },
+    ...windowId === undefined || screen ? {} : { windowId },
+    ...typeof args.x === 'number' && typeof args.y === 'number' ? { point: { x: args.x, y: args.y } } : {},
+    screen,
+  }
+}
+
 /**
  * SVG drawing one mark in red over a crop.
  * @param shape - mark kind.
@@ -240,6 +271,20 @@ export class SharedDesktop {
     const driver = await this.open()
     const listed = await driver.callTool('list_windows', JSON.stringify({ on_screen_only: true }))
     return actionWindow((JSON.parse(listed.structuredJson ?? '{}') as { windows?: WindowRecord[] }).windows ?? [], pid, windowId, this.options.ignoredWindows)
+  }
+
+  /**
+   * Find the window an action would land in: the one it names, the one under its point on the
+   * screen, or, for an action on the desktop that names no point, the frontmost one, which has the keyboard.
+   * @param aim - what the action is aimed at.
+   * @returns the window, or undefined when the point is on no window or the runtime lists none.
+   */
+  async aimed(aim: DesktopAim): Promise<DesktopWindow | undefined> {
+    if (!aim.screen) return this.window(aim.pid, aim.windowId)
+    if (aim.point === undefined) return this.window()
+    const driver = await this.open()
+    const listed = await driver.callTool('list_windows', JSON.stringify({ on_screen_only: true }))
+    return windowAt((JSON.parse(listed.structuredJson ?? '{}') as { windows?: WindowRecord[] }).windows ?? [], aim.point.x, aim.point.y, this.options.ignoredWindows)
   }
 
   /**

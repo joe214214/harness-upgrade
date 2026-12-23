@@ -10,8 +10,9 @@ import type { CanvasInjected } from './face.ts'
 import { Answers } from './Answers.tsx'
 import { BriefCard } from './Brief.tsx'
 import { StepStrip } from './StepStrip.tsx'
-import { AppsRow, ConfirmBanner, PlanCard, PointerList } from './Oversight.tsx'
-import { VoiceRecorder } from './recorder.ts'
+import { AppsRow, ConfirmBanner, PlanCard, PointerList, RoutineCard } from './Oversight.tsx'
+import { Hud, useFloat } from './Hud.tsx'
+import { useVoice } from './useVoice.ts'
 import type {} from './locales.ts'
 import css from './CanvasBody.module.css'
 
@@ -22,6 +23,8 @@ const MIN_DRAG = 6
 const SURFACES: readonly CanvasSurface[] = ['browser', 'desktop']
 /** Time to bring the screen to mark to the front before it is frozen. */
 const SCREEN_MARK_DELAY_MS = 3000
+/** From the floating window the screen to mark is already in front. */
+const POINT_TALK_DELAY_MS = 400
 
 /** Keys forwarded by name while the user holds control; printable keys are sent as text. */
 const NAMED_KEYS = new Set(['Enter', 'Backspace', 'Delete', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'])
@@ -56,7 +59,8 @@ const shapeOf = (shape: MarkShape, start: Point, end: Point): MarkShape => (Math
  */
 export function CanvasBody({
   t, useCanvas, useFrame, useDesktopFrame, mark, removeMark, setControl, input, answer, markScreen,
-  send, ask, askModels, setAskModel, setPauseOnAsk, editGoal, stepFrame, rewind, decide, revokeApp, editPlan, voice, dismissPointer,
+  send, ask, askModels, setAskModel, setPauseOnAsk, editGoal, stepFrame, rewind, decide, revokeApp, editPlan, voice: sendVoice, dismissPointer,
+  saveRoutine, deleteRoutine, runRoutine,
 }: PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'coCanvas'> & InjectFace<CanvasInjected>): ReactNode {
   const state = useCanvas(s => s)
   const [view, setView] = useState<CanvasSurface>('desktop')
@@ -76,45 +80,14 @@ export function CanvasBody({
   const question = state?.question ?? null
   const confirmation = state?.confirmation ?? null
   const pointers = state?.pointers ?? []
-  // Speaking: 'listening' holds the microphone; a mark made meanwhile belongs to the utterance.
-  const [talk, setTalk] = useState<'idle' | 'listening' | 'working'>('idle')
-  const [spoken, setSpoken] = useState<MarkInput | null>(null)
-  const [heard, setHeard] = useState<string | null>(null)
-  const recorder = useRef<VoiceRecorder | null>(null)
-  const spokenRef = useRef<MarkInput | null>(null)
-  const startTalking = (): void => {
-    if (recorder.current !== null) return
-    const next = new VoiceRecorder()
-    recorder.current = next
-    spokenRef.current = null
-    setSpoken(null); setHeard(null); setNotice(null); setTalk('listening')
-    next.start().catch((error: unknown) => {
-      recorder.current = null
-      setTalk('idle')
-      setNotice(error instanceof Error ? error.message : String(error))
-    })
-  }
-  const stopTalking = (): void => {
-    const active = recorder.current
-    if (active === null) return
-    recorder.current = null
-    setTalk('working')
-    void (async () => {
-      try {
-        const audioBase64 = await active.stop()
-        const pointed = spokenRef.current
-        if (audioBase64 === undefined && pointed === null) { setHeard(t('voice.nothing')); return }
-        const outcome = await voice({ ...audioBase64 === undefined ? {} : { audioBase64 }, ...pointed === null ? {} : { mark: pointed } })
-        setHeard(outcome.did === 'nothing' ? t('voice.nothing') : `${t('voice.heard', { text: outcome.heard })} · ${t(`voice.did.${outcome.did}`)}`)
-      } catch (error: unknown) {
-        setNotice(error instanceof Error ? error.message : String(error))
-      } finally {
-        spokenRef.current = null
-        setSpoken(null)
-        setTalk('idle')
-      }
-    })()
-  }
+  const voice = useVoice({
+    voice: sendVoice,
+    sendMarks: () => send(''),
+    wording: outcome => (outcome.did === 'nothing' ? t('voice.nothing') : `${t('voice.heard', { text: outcome.heard })} · ${t(`voice.did.${outcome.did}`)}`),
+    fail: setNotice,
+  })
+  const float = useFloat()
+  const spoken = voice.spoken
   // The held action's target is drawn on the live view like a mark, so the user sees where it will land.
   const target: CanvasMark[] = confirmation?.rect === undefined ? [] : [{
     id: confirmation.id, surface: confirmation.surface, shape: 'box', rect: confirmation.rect, url: '', title: '', at: 0,
@@ -131,6 +104,31 @@ export function CanvasBody({
     setNotice(null)
     action.catch((error: unknown) => { setNotice(error instanceof Error ? error.message : String(error)) })
   }
+  const locale = (): string => document.documentElement.lang || navigator.language
+  // Freeze the screen for marking while the microphone records: the marks wait for the words and go with them.
+  const pointAndTalk = (): void => {
+    void voice.around(async () => (await markScreen(POINT_TALK_DELAY_MS, locale(), t('ask.default'), true)).action === 'hold')
+  }
+  // With speaking on, what needs the user is read aloud, so they need not look at the tab.
+  const { say } = voice
+  const answers = state?.answers ?? []
+  const lastAnswer = answers.at(-1)
+  const lastPointer = pointers.at(-1)
+  const busy = state?.busy ?? false
+  const wasBusy = useRef(false)
+  useEffect(() => {
+    if (confirmation !== null) say(confirmation.kind === 'app' ? t('say.app', { app: confirmation.app ?? '' }) : t('say.confirm', { action: t(`verb.${confirmation.verb}`, { object: confirmation.object }) }))
+    // Only a new confirmation speaks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirmation?.id])
+  useEffect(() => { if (question !== null) say(question.text) }, [question?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (lastPointer !== undefined) say(lastPointer.text) }, [lastPointer?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (lastAnswer?.status === 'done') say(lastAnswer.answer) }, [lastAnswer?.id, lastAnswer?.status]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (state?.yielded === true) say(t('say.yielded')) }, [state?.yielded]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (wasBusy.current && !busy) say(t('say.done'))
+    wasBusy.current = busy
+  }, [busy]) // eslint-disable-line react-hooks/exhaustive-deps
   // The view follows the surface the agent works on; the user can still switch it.
   useEffect(() => {
     if (latestSurface !== undefined) setView(latestSurface)
@@ -185,8 +183,11 @@ export function CanvasBody({
   // Holding the space bar anywhere in the panel talks, which leaves the mouse free to point at the view.
   const typing = (target: EventTarget): boolean => target instanceof HTMLElement && target.closest('input, textarea, button, select, [contenteditable]') !== null
   return <div className={css.body}
-    onKeyDown={(event) => { if (event.key === ' ' && !event.repeat && !typing(event.target)) { event.preventDefault(); startTalking() } }}
-    onKeyUp={(event) => { if (event.key === ' ' && recorder.current !== null && !typing(event.target)) { event.preventDefault(); stopTalking() } }}>
+    onKeyDown={(event) => { if (event.key === ' ' && !event.repeat && !typing(event.target)) { event.preventDefault(); voice.start() } }}
+    onKeyUp={(event) => { if (event.key === ' ' && voice.recording() && !typing(event.target)) { event.preventDefault(); voice.stop() } }}>
+    <Hud host={float.host} state={state} voice={voice} t={t} setControl={(next) => { report(setControl(next)) }}
+      decide={(id, decision) => { report(decide(id, decision)) }} answer={(id) => { report(answer(id)) }}
+      pointAndTalk={state?.desktop === true ? pointAndTalk : undefined} />
     {state?.desktop === true && <div className={css.group} role="radiogroup" aria-label={t('surface.label')}>
       {SURFACES.map(s => <Button key={s} size="sm" variant={s === view ? 'outline' : 'ghost'} role="radio" aria-checked={s === view}
         onClick={() => { setView(s); selectStep(null) }}>{t(`surface.${s}`)}</Button>)}
@@ -205,21 +206,40 @@ export function CanvasBody({
           : <Button size="sm" variant="outline" onClick={() => { selectStep(null, false); report(setControl('human')) }}>{t('take')}</Button>}
       </div>
     </div>
+    <div className={css.voiceRow}>
+      {!voice.handsFree && <Button size="sm" variant={voice.talk === 'listening' ? 'primary' : 'outline'} disabled={voice.talk === 'working'} aria-pressed={voice.talk === 'listening'} title={t('voice.hint')}
+        onClick={() => { if (voice.talk === 'listening') voice.stop(); else voice.start() }}>{t(voice.talk === 'listening' ? 'voice.stop' : 'voice.talk')}</Button>}
+      <Button size="sm" variant={voice.handsFree ? 'primary' : 'ghost'} aria-pressed={voice.handsFree} title={t('handsFree.hint')}
+        onClick={() => { voice.setHandsFree(!voice.handsFree) }}>{t('handsFree')}</Button>
+      <Button size="sm" variant={voice.speaking ? 'primary' : 'ghost'} aria-pressed={voice.speaking} title={t('speak.hint')}
+        onClick={() => { voice.setSpeaking(!voice.speaking) }}>{t('speak')}</Button>
+      {float.supported && <Button size="sm" variant={float.host === null ? 'ghost' : 'primary'} aria-pressed={float.host !== null} title={t('float.hint')}
+        onClick={() => { if (float.host === null) report(float.open()); else float.close() }}>{t(float.host === null ? 'float' : 'float.close')}</Button>}
+    </div>
+    {/* Right under the Talk button, where the user is looking when they speak. */}
+    {voice.talk !== 'idle' && <div className={css.heard} role="status" data-live>{t(voice.talk === 'listening' ? 'voice.listening' : 'voice.working')}</div>}
+    {voice.talk === 'idle' && voice.heard !== null && <div className={css.heard} role="status">{voice.heard}</div>}
+    {voice.talk === 'idle' && voice.heard === null && voice.handsFree && <div className={css.heard} role="status" data-live>{t('handsFree.on')}</div>}
     <div className={css.status} data-control={control}>{controlText}{where}</div>
     {notice !== null && <div className={css.status} role="alert">{notice}</div>}
+    {state?.yielded === true && <div className={css.yield} role="status">
+      <span className={css.confirmText}><strong>{t('yielded.title')}</strong><span className={css.confirmHint}>{t('yielded.hint')}</span></span>
+      <Button size="sm" variant="primary" onClick={() => { report(setControl('agent')) }}>{t('resume')}</Button>
+    </div>}
     {question !== null && <div className={css.question}>
       <span>{t('ask')} <strong>{question.text}</strong></span>
       <Button size="sm" variant="primary" onClick={() => { report(answer(question.id)) }}>{t('answer')}</Button>
     </div>}
     {confirmation !== null && <ConfirmBanner confirmation={confirmation} decide={(decision) => { report(decide(confirmation.id, decision)) }} t={t} />}
     {desktop && step === null && <div className={css.toolbar}>
-      <Button size="sm" variant="outline" onClick={() => { report(markScreen(SCREEN_MARK_DELAY_MS, document.documentElement.lang || navigator.language, t('ask.default'))) }}>{t('markScreen')}</Button>
+      <Button size="sm" variant="outline" onClick={() => { report(markScreen(SCREEN_MARK_DELAY_MS, locale(), t('ask.default'), false)) }}>{t('markScreen')}</Button>
+      <Button size="sm" variant="outline" title={t('pointTalk.hint')} disabled={voice.talk !== 'idle'} onClick={pointAndTalk}>{t('pointTalk')}</Button>
       <span className={css.status}>{t('markScreenHint')}</span>
     </div>}
     {step === null
       ? <LiveSurface key={desktop ? 'desktop' : 'browser'} t={t} useFrame={desktop ? useDesktopFrame : useFrame} surface={desktop ? 'desktop' : 'browser'}
         pending={[...target, ...shown, ...pending, ...drafts]} shape={shape} replay={human && !desktop} failure={desktop ? null : state?.failure ?? null}
-        mark={(value) => { if (recorder.current === null) report(mark(value)); else { spokenRef.current = value; setSpoken(value) } }} input={(value) => { report(input(value)) }} />
+        mark={(value) => { if (voice.recording()) voice.point(value); else report(mark(value)) }} input={(value) => { report(input(value)) }} />
       : <Surface t={t} frame={past?.step === step ? past.frame : null} surface={shownStep?.surface ?? 'desktop'} glyphs={stepMarks} shape={shape}
         replay={false} failure={null} mark={(value) => { setStepMarks(marks => [...marks, value]) }} input={() => {}} />}
     <StepStrip steps={steps} selected={step} select={(id) => { selectStep(id) }} t={t} />
@@ -240,23 +260,20 @@ export function CanvasBody({
           // Enter that confirms an input-method composition (Chinese, Japanese) is not a submit.
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) sendQuestion()
         }} />
-      <Button size="sm" variant={talk === 'listening' ? 'primary' : 'outline'} disabled={talk === 'working'} aria-pressed={talk === 'listening'} title={t('voice.hint')}
-        onClick={() => { if (talk === 'listening') stopTalking(); else startTalking() }}>{t(talk === 'listening' ? 'voice.stop' : 'voice.talk')}</Button>
       <Button size="sm" variant="primary" onClick={sendQuestion}>{t('ask.button')}</Button>
       {step === null
         ? <Button size="sm" variant="outline" disabled={drafts.length === 0} onClick={sendMarks}>{t('ask.send')}</Button>
         : <Button size="sm" variant="outline" disabled={!canRewind} onClick={sendRewind}>{t('rewind')}</Button>}
     </div>
-    {/* Under the Talk button, where the user is looking when they speak. */}
-    {talk !== 'idle' && <div className={css.heard} role="status" data-live>{t(talk === 'listening' ? 'voice.listening' : 'voice.working')}</div>}
-    {talk === 'idle' && heard !== null && <div className={css.heard} role="status">{heard}</div>}
     {step === null && pending.length > 0 && <div className={css.status}>
       {t('pending')} {pending.map(m => describe(m, t)).join('; ')}
     </div>}
     <PointerList pointers={pointers} dismiss={(id) => { report(dismissPointer(id)) }} t={t} />
+    <RoutineCard demonstration={state?.demonstration ?? []} routines={state?.routines ?? []} t={t}
+      save={(name) => { report(saveRoutine(name)) }} run={(id) => { report(runRoutine(id)) }} remove={(id) => { report(deleteRoutine(id)) }} />
     <PlanCard plan={state?.plan ?? null} editPlan={(index, removed, note) => { report(editPlan(index, removed, note)) }} t={t} />
     <AppsRow apps={state?.apps ?? []} revokeApp={(app) => { report(revokeApp(app)) }} t={t} />
-    <Answers answers={state?.answers ?? []} askModel={state?.askModel ?? null} pauseOnAsk={state?.pauseOnAsk ?? false}
+    <Answers answers={answers} askModel={state?.askModel ?? null} pauseOnAsk={state?.pauseOnAsk ?? false}
       askModels={askModels} setAskModel={setAskModel} setPauseOnAsk={setPauseOnAsk} report={report} t={t} />
   </div>
 }

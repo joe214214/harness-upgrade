@@ -1131,6 +1131,8 @@ export interface Config {
   appAccess: 'ask' | 'allow'
   /** Regular expression of application names the agent may never operate or launch, matched in lower case. */
   blockedApps: string
+  /** Pause the agent when the user presses a mouse button, a key or the wheel in the shared browser's own window while it works. */
+  yieldOnInput: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-co-canvas -->

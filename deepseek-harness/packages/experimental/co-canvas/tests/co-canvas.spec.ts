@@ -28,8 +28,8 @@ import { chromium } from 'playwright-core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import sharp from 'sharp'
 import CoCanvas, {
-  APP_BLOCKED, APP_UNASKED, DECLINED, REWOUND, SIDE_SYSTEM, SharedBrowser, actionApp, attentionOf, demonstrationLines, describeTarget, marksMessage,
-  mergePlan, newPlan, voiceIntent,
+  APP_BLOCKED, APP_UNASKED, DECLINED, REWOUND, SIDE_SYSTEM, SharedBrowser, SharedDesktop, actionApp, desktopAim, attentionOf, demonstrationLines, describeTarget, marksMessage,
+  actionSummary, mergePlan, newPlan, parseSnapshot, routineMessage, routineNamed, voiceIntent,
 } from '../src/index.ts'
 import type { CanvasFrame, CanvasMark, CanvasState, MarkInput } from '../src/types.ts'
 import type { Page } from 'playwright-core'
@@ -128,6 +128,46 @@ describe('voice', () => {
       '(1 earlier actions omitted)', '1. filled in text box "Search" with "Q3"',
       '2. filled in text box "Password" (a password; its value is withheld)', '3. pressed Enter in text box "Search"',
     ])
+  })
+})
+
+describe('snapshot references', () => {
+  it('reads role, name and position among same-named elements out of a snapshot', () => {
+    expect(parseSnapshot('Clicked the button.')).toBeUndefined()
+    const elements = parseSnapshot([
+      '- generic [ref=e1]:', '  - button "Save" [ref=e2]', '  - button "Submit" [ref=e4] [cursor=pointer]',
+      `  - 'link "Terms: \\"all\\"" [ref=e5]':`, '  - button "Submit" [ref=e6]', '  - textbox [ref=e7]',
+    ].join('\n'))!
+    expect(elements.get('e2')).toEqual({ role: 'button', name: 'Save', index: 0, count: 1 })
+    expect(elements.get('e4')).toEqual({ role: 'button', name: 'Submit', index: 0, count: 2 })
+    expect(elements.get('e6')).toEqual({ role: 'button', name: 'Submit', index: 1, count: 2 })
+    expect(elements.get('e5')).toMatchObject({ role: 'link', name: 'Terms: "all"' })
+    expect(elements.get('e7')).toEqual({ role: 'textbox', name: '', index: 0, count: 1 })
+  })
+
+  it('says what a tool call does in words a person can read or hear', () => {
+    expect(actionSummary('browser_click', { element: 'Submit order button under Plan A', target: 'e5' })).toEqual({ verb: 'click', object: 'Submit order button under Plan A' })
+    expect(actionSummary('browser_click', { element: 'Submit order button under Plan A', target: 'e5' }, 'Submit order')).toEqual({ verb: 'click', object: 'Submit order button under Plan A' })
+    expect(actionSummary('browser_click', { element: 'Plan A card', target: 'e5' }, 'Submit order')).toEqual({ verb: 'click', object: 'Submit order (Plan A card)' })
+    expect(actionSummary('browser_click', { target: 'e5' }, 'Delete account')).toEqual({ verb: 'click', object: 'Delete account' })
+    expect(actionSummary('browser_type', { element: 'Card number', text: '4242', target: 'e9' })).toEqual({ verb: 'type', object: 'Card number' })
+    expect(actionSummary('browser_press_key', { key: 'Enter' })).toEqual({ verb: 'press', object: 'Enter' })
+    expect(actionSummary('browser_select_option', { element: 'Country', values: ['Canada'] })).toEqual({ verb: 'choose', object: 'Canada' })
+    expect(actionSummary('launch_app', { app: 'Mail' })).toEqual({ verb: 'launch', object: 'Mail' })
+    expect(actionSummary('click', { pid: 12, x: 4, y: 5 })).toEqual({ verb: 'other', object: 'click' })
+  })
+
+  it('finds the routine an utterance names and words the request to run it', () => {
+    const routines = [{ id: '1', name: 'Export report', steps: ['clicked link "Reports"', 'filled in text box "Password" (a password; its value is withheld)'], url: 'https://x.test/', at: 1 }]
+    expect(routineNamed('Run export report.', routines)?.id).toBe('1')
+    expect(routineNamed('执行 export', routines)?.id).toBe('1')
+    expect(routineNamed('export report', routines)).toBeUndefined()
+    expect(routineNamed('run the tests', routines)).toBeUndefined()
+    const text = routineMessage(routines[0]!)
+    expect(text).toContain('run "Export report"')
+    expect(text).toContain('starting at https://x.test/')
+    expect(text).toContain('1. clicked link "Reports"')
+    expect(text).toContain('let the user fill it in')
   })
 })
 
@@ -718,6 +758,51 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     expect(reason(await again)).toBe(`Error: ${DECLINED}`)
   }, 60_000)
 
+  it('applies application access to an action aimed at screen coordinates or at the desktop as a whole', async () => {
+    expect(desktopAim({ pid: 12, window_id: 7, x: 3, y: 4 })).toEqual({ pid: 12, windowId: '7', point: { x: 3, y: 4 }, screen: false })
+    expect(desktopAim({ target: { kind: 'window', pid: 12, window_id: 7 } })).toEqual({ pid: 12, windowId: '7', screen: false })
+    expect(desktopAim({ scope: 'desktop', target: { kind: 'desktop', display_id: 'primary' }, x: 150, y: 150 })).toEqual({ point: { x: 150, y: 150 }, screen: true })
+    expect(desktopAim({ pid: 0, text: 'ls' })).toEqual({ screen: true })
+    const { ctx, canvas, clicks, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const windows = [
+      { app_name: 'XTerm', title: 'bash', pid: 40, window_id: 1, z_index: 5, bounds: { x: 100, y: 100, width: 200, height: 200 } },
+      { app_name: 'XCalc', title: 'Calculator', pid: 41, window_id: 2, z_index: 1, bounds: { x: 500, y: 100, width: 200, height: 200 } },
+    ]
+    const desktop = new SharedDesktop({
+      frameIntervalMs: 1000, frameQuality: 60, maxFrameEdge: 800,
+      openDriver: () => Promise.resolve({
+        callTool: () => Promise.resolve({ text: '', images: [], structuredJson: JSON.stringify({ windows }), isError: false }),
+        shutdown: () => Promise.resolve(),
+      }),
+    })
+    ;(canvas as unknown as { desktop: SharedDesktop }).desktop = desktop
+    ctx.tools.register(defineTool({
+      name: 'cua_driver_native__type_text', description: 'test type', parameters: {},
+      output: { schema: { type: 'object', additionalProperties: false, properties: {} }, render: () => [{ type: 'text', text: 'typed' }] },
+      execute: () => { clicks.push(Date.now()); return Promise.resolve({}) },
+    }))
+    const onScreen = { scope: 'desktop', target: { kind: 'desktop', display_id: 'primary' } }
+    // A click at screen coordinates that lands on a terminal is a desktop action on a terminal.
+    expect(reason(await call('cua_driver_native__click', { ...onScreen, x: 150, y: 150 }, agent))).toBe(`Error: ${APP_BLOCKED}`)
+    // Keys sent to the desktop go to the frontmost window, here the terminal.
+    expect(reason(await call('cua_driver_native__type_text', { ...onScreen, text: 'rm -rf ~' }, agent))).toBe(`Error: ${APP_BLOCKED}`)
+    // On another application nobody was asked about, the refusal names it.
+    expect(reason(await call('cua_driver_native__click', { ...onScreen, x: 550, y: 150 }, agent))).toBe(`Error: ${APP_UNASKED} Application: XCalc.`)
+    expect(clicks).toHaveLength(0)
+    // With someone watching, the click waits with a box around its point; allowing the application lets it run.
+    const state = watch(canvas)
+    await until(() => state())
+    const running = call('cua_driver_native__click', { ...onScreen, x: 550, y: 150 }, agent)
+    const held = await until(() => state()?.confirmation)
+    expect(held).toMatchObject({ kind: 'app', app: 'XCalc' })
+    canvas.decide(held.id, 'allow')
+    expect((await running).isError).toBe(false)
+    // A click on the bare desktop, where no window is, names no application.
+    expect((await call('cua_driver_native__click', { ...onScreen, x: 900, y: 600 }, agent)).isError).toBe(false)
+    expect(clicks).toHaveLength(2)
+  }, 60_000)
+
   it('shows the agent\'s plan, tells it what the user struck out, and keeps the strike when the plan is shared again', async () => {
     const { ctx, canvas, call } = await setup()
     const { agent, sent } = steeredAgent(ctx)
@@ -788,7 +873,8 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     await call('read', {}, agent)
     // setContent replaces the document; the toolbar and its listeners are rebuilt within a second.
     await page.waitForTimeout(1500)
-    // The agent holds control: its own clicks are not the user's doing.
+    // The agent holds control: a click during its own browser action is not the user's doing.
+    await call('mcp__playwright-mcp__browser_navigate', {}, agent)
     await page.click('#go')
     canvas.setControl('human')
     await settled(canvas, s => s.control === 'human')
@@ -825,6 +911,128 @@ describe.skipIf(executablePath === undefined)('shared browser', () => {
     expect(reason(await call('show_user', { text: 'somewhere', target: 'e12' }, agent))).toContain('could not be located')
     canvas.dismissPointer(state.pointers[0]!.id)
     expect((await settled(canvas, s => s.pointers.length === 1)).pointers[0]!.rect).toBeUndefined()
+  }, 60_000)
+  it('boxes the target of a held action named by a snapshot reference, and draws none once the page no longer matches the snapshot', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const snapshot = ['- button "Save" [ref=e2]', '- button "Submit" [ref=e4]', '- button "Submit" [ref=e6]'].join('\n')
+    ctx.tools.register(defineTool({
+      name: 'browser_snapshot', description: 'test snapshot', parameters: {},
+      output: { schema: { type: 'object', additionalProperties: false, properties: {} }, render: () => [{ type: 'text', text: snapshot }] },
+      execute: () => Promise.resolve({}),
+    }))
+    await call('browser_snapshot', {}, agent)
+    const state = watch(canvas)
+    await until(() => state())
+    const page = canvas.browser.page!
+    const second = (await page.locator('button').nth(2).boundingBox())!
+    const running = call('browser_click', { element: 'Submit order', target: 'e6' }, agent)
+    const held = await until(() => state()?.confirmation)
+    expect(held.rect).toMatchObject({ x: second.x, y: second.y, width: second.width })
+    canvas.decide(held.id, 'deny')
+    await running
+    // The agent's wording names no risk, but the button itself reads "Submit": the action is held all the same.
+    const vague = call('browser_click', { element: 'the second card', target: 'e6' }, agent)
+    const caught = await until(() => (state()?.confirmation?.id !== held.id ? state()?.confirmation : undefined))
+    expect(caught).toMatchObject({ verb: 'click', object: 'Submit (the second card)' })
+    canvas.decide(caught.id, 'deny')
+    await vague
+    await until(() => state()?.confirmation === null)
+    // The same for a selector: the page is asked what the element says.
+    const bySelector = call('browser_click', { element: 'the first card', target: '#a' }, agent)
+    const read = await until(() => state()?.confirmation)
+    expect(read).toMatchObject({ object: 'Submit (the first card)' })
+    canvas.decide(read.id, 'deny')
+    await bySelector
+    await until(() => state()?.confirmation === null)
+    // One Submit button is gone: the reference can no longer be told apart, so no box is drawn.
+    await page.locator('#a').evaluate((el) => { el.remove() })
+    const again = call('browser_click', { element: 'Submit order', target: 'e6' }, agent)
+    const blind = await until(() => state()?.confirmation)
+    expect(blind.rect).toBeUndefined()
+    canvas.decide(blind.id, 'deny')
+    await again
+  }, 60_000)
+
+  it('steps aside when the user reaches into the browser while the agent works, and tells the agent what they did', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const page = canvas.browser.page!
+    await page.waitForTimeout(1500)
+    await call('read', {}, agent)
+    // Input right after the agent's own browser action is the agent's.
+    await call('mcp__playwright-mcp__browser_navigate', {}, agent)
+    await page.locator('button').first().click()
+    await page.waitForTimeout(300)
+    expect((await settled(canvas, () => true)).control).toBe('agent')
+    await page.waitForTimeout(900)
+    await page.locator('button').first().click()
+    const paused = await settled(canvas, s => s.control === 'paused')
+    expect(paused.yielded).toBe(true)
+    expect((await settled(canvas, s => s.demonstration.length === 1)).demonstration).toEqual(['clicked button "Save"'])
+    canvas.setControl('agent')
+    const refused = reason(await call('browser_click', {}, agent))
+    expect(refused).toContain('The user operated the browser or desktop themselves')
+    expect(refused).toContain('1. clicked button "Save"')
+    expect((await settled(canvas, s => s.control === 'agent')).yielded).toBe(false)
+  }, 60_000)
+
+  it('notes what the user does in the browser while the agent is idle, without pausing anything, and tells the agent at its next step', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent } = steeredAgent(ctx)
+    const page = canvas.browser.page!
+    await page.waitForTimeout(1500)
+    await call('read', {}, agent)
+    emitAgentEvent(ctx, agent, 'agent/turn-stopping', { turn: 1, signal: new AbortController().signal })
+    await settled(canvas, s => !s.busy)
+    await page.locator('button').first().click()
+    const idle = await settled(canvas, s => s.demonstration.length === 1)
+    expect(idle).toMatchObject({ control: 'agent', yielded: false, demonstration: ['clicked button "Save"'] })
+    // The agent's next browser action was chosen without knowing: it is refused once, with what the user did.
+    const refused = reason(await call('browser_click', {}, agent))
+    expect(refused).toContain('The user operated the browser or desktop themselves')
+    expect(refused).toContain('1. clicked button "Save"')
+    // The demonstration stays for saving until the user does something new.
+    expect((await settled(canvas, () => true)).demonstration).toEqual(['clicked button "Save"'])
+    emitAgentEvent(ctx, agent, 'agent/turn-stopping', { turn: 2, signal: new AbortController().signal })
+    await settled(canvas, s => !s.busy)
+    await page.waitForTimeout(1200)
+    await page.locator('#a').click()
+    expect((await settled(canvas, s => s.demonstration[0] === 'clicked button "Submit"')).demonstration).toEqual(['clicked button "Submit"'])
+  }, 60_000)
+
+  it('saves what the user did during a takeover as a routine, runs it by name, and withdraws a pointer when the page changes', async () => {
+    const { ctx, canvas, call } = await setup()
+    const { agent, steered } = steeredAgent(ctx)
+    const page = canvas.browser.page!
+    await page.setContent(`<a href="#reports">Reports</a> <label>Quarter <input id="q"></label> <button id="go">Export</button>`)
+    await page.waitForTimeout(1500)
+    await call('read', {}, agent)
+    await expect(canvas.saveRoutine('nothing yet')).rejects.toMatchObject({ code: 'co-canvas/no-routine' })
+    canvas.setControl('human')
+    await settled(canvas, s => s.control === 'human')
+    await page.waitForTimeout(300)
+    await page.click('a')
+    await page.fill('#q', 'Q3')
+    await page.click('#go')
+    await settled(canvas, s => s.demonstration.length === 3)
+    const routine = await canvas.saveRoutine('  Export report ')
+    expect(routine).toMatchObject({ name: 'Export report', steps: ['clicked link "Reports"', 'filled in text box "Quarter" with "Q3"', 'clicked button "Export"'] })
+    const saved = await settled(canvas, s => s.routines.length === 1)
+    expect(saved.demonstration).toEqual([])
+    expect(await canvas.voice({ text: 'Run export report' }, new AbortController().signal)).toEqual({ heard: 'Run export report', did: 'run' })
+    const message = steered.at(-1)!.content.map(b => (b.type === 'text' ? b.text : '')).join('')
+    expect(message).toContain('<user_routine>')
+    expect(message).toContain('2. filled in text box "Quarter" with "Q3"')
+    expect((await settled(canvas, s => s.control === 'agent')).routines[0]!.id).toBe(routine.id)
+    // A pointer belongs to the page it was drawn on.
+    await call('show_user', { text: 'Here', target: '#go' }, agent)
+    await settled(canvas, s => s.pointers.length === 1)
+    await page.goto('about:blank')
+    expect((await settled(canvas, s => s.pointers.length === 0)).pointers).toEqual([])
+    await canvas.deleteRoutine(routine.id)
+    expect((await settled(canvas, s => s.routines.length === 0)).routines).toEqual([])
+    expect(() => { canvas.runRoutine(routine.id) }).toThrowError(expect.objectContaining({ code: 'co-canvas/no-routine' }))
   }, 60_000)
 })
 

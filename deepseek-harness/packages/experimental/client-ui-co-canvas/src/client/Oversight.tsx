@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { CanvasConfirmation, CanvasDecision, CanvasPlan, CanvasPointer } from '@deepseek-ai/dsh-co-canvas/types'
+import type { CanvasConfirmation, CanvasDecision, CanvasPlan, CanvasPointer, CanvasRoutine } from '@deepseek-ai/dsh-co-canvas/types'
 import css from './CanvasBody.module.css'
 
 type T = PropsLocale<'coCanvas'>['t']
@@ -27,10 +27,11 @@ export function ConfirmBanner({ confirmation, decide, t }: {
       if (event.key === 'Escape') { event.preventDefault(); decide('deny') }
     }}>
     <div className={css.confirmText}>
-      <strong>{app ? t('confirm.app', { app: confirmation.app ?? '' }) : t('confirm.risk')}</strong>
+      <strong>{app ? t('confirm.app', { app: confirmation.app ?? '' }) : t('confirm.wants', { what: t(`verb.${confirmation.verb}`, { object: confirmation.object }) })}</strong>
+      {!app && <span>{t('confirm.undo')}</span>}
+      {!app && <span className={css.confirmHint}>{t(confirmation.rect === undefined ? 'confirm.noBox' : 'confirm.box')}</span>}
+      <span className={css.confirmHint}>{t('confirm.keys')}</span>
       <code className={css.confirmAction}>{confirmation.tool} {confirmation.action}</code>
-      {!app && <span className={css.status}>{t(confirmation.rect === undefined ? 'confirm.noBox' : 'confirm.box')}</span>}
-      <span className={css.status}>{t('confirm.keys')}</span>
     </div>
     <div className={css.group}>
       <Button size="sm" variant="ghost" onClick={() => { decide('deny') }}>{t('confirm.deny')}</Button>
@@ -113,5 +114,44 @@ export function PointerList({ pointers, dismiss, t }: {
         <Button size="sm" variant="ghost" onClick={() => { dismiss(pointer.id) }}>{t('pointers.dismiss')}</Button>
       </li>)}
     </ol>
+  </section>
+}
+
+/**
+ * Render what the user just did themselves, with a way to keep it, and the routines kept so far.
+ * @param props - the latest demonstration, the saved routines, their actions, and localized copy.
+ * @returns the card, or nothing while there is neither a demonstration nor a routine.
+ */
+export function RoutineCard({ demonstration, routines, save, run, remove, t }: {
+  readonly demonstration: readonly string[]
+  readonly routines: readonly CanvasRoutine[]
+  readonly save: (name: string) => void
+  readonly run: (id: string) => void
+  readonly remove: (id: string) => void
+  readonly t: T
+}): ReactNode {
+  const [name, setName] = useState('')
+  if (demonstration.length === 0 && routines.length === 0) return null
+  const keep = (): void => { save(name); setName('') }
+  return <section className={css.card} aria-label={t('routine.title')}>
+    <div className={css.cardHead}><span className={css.cardTitle}>{t('routine.title')}</span></div>
+    {demonstration.length > 0 && <>
+      <span>{t('routine.did', { n: String(demonstration.length) })}</span>
+      <ol className={css.list}>{demonstration.map((line, i) => <li key={i} className={css.item}><span className={css.itemText}>{line}</span></li>)}</ol>
+      <div className={css.askRow}>
+        <input className={css.note} value={name} placeholder={t('routine.name')} aria-label={t('routine.name')}
+          onChange={(event) => { setName(event.target.value) }}
+          onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) keep() }} />
+        <Button size="sm" variant="primary" onClick={keep}>{t('routine.save')}</Button>
+      </div>
+    </>}
+    {routines.length > 0 && <ul className={css.list}>
+      {routines.map(routine => <li key={routine.id} className={css.item} title={routine.steps.map((step, i) => `${i + 1}. ${step}`).join('\n')}>
+        <span className={css.itemText}>{routine.name} <span className={css.status}>· {t('routine.steps', { n: String(routine.steps.length) })}</span></span>
+        <Button size="sm" variant="outline" onClick={() => { run(routine.id) }}>{t('routine.run')}</Button>
+        <Button size="sm" variant="ghost" onClick={() => { remove(routine.id) }}>{t('routine.delete')}</Button>
+      </li>)}
+    </ul>}
+    {routines.length > 0 && <span className={css.confirmHint}>{t('routine.hint', { name: routines[0]?.name ?? '' })}</span>}
   </section>
 }

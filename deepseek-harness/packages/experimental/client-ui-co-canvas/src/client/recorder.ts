@@ -73,3 +73,120 @@ export class VoiceRecorder {
     return toBase64(encodeWave(samples, rate))
   }
 }
+
+/** Quietest level counted as speech, and how far above the room's noise speech must be. */
+const SPEECH_FLOOR = 0.012
+const SPEECH_OVER_NOISE = 3
+/** Speech this long starts an utterance; this much silence ends it; this little speech is a click or a cough. */
+const START_SECONDS = 0.12
+const END_SECONDS = 0.9
+const MIN_SPEECH_SECONDS = 0.25
+const MAX_SECONDS = 20
+/** Frames kept from before speech was noticed, so the first syllable is not cut off. */
+const LEAD_FRAMES = 3
+
+/**
+ * Cuts a continuous microphone signal into utterances by loudness: speech starts when the level
+ * stays above the room's noise, and ends after a pause.
+ */
+export class Segmenter {
+  private noise = 0.004
+  private lead: Float32Array[] = []
+  private chunks: Float32Array[] = []
+  private rising = 0
+  private silent = 0
+  private length = 0
+  /** Seconds of the utterance in progress that were loud. */
+  private voiced = 0
+  private active = false
+
+  constructor(private readonly rate: number) {}
+
+  /** Forget the utterance in progress, as when the computer itself is speaking. */
+  reset(): void {
+    this.lead = []
+    this.chunks = []
+    this.rising = 0
+    this.silent = 0
+    this.length = 0
+    this.voiced = 0
+    this.active = false
+  }
+
+  /**
+   * Take the next frame of samples.
+   * @param frame - mono samples in [-1, 1].
+   * @returns a finished utterance, or undefined while none has ended.
+   */
+  feed(frame: Float32Array): Float32Array | undefined {
+    let sum = 0
+    for (const value of frame) sum += value * value
+    const level = Math.sqrt(sum / Math.max(1, frame.length))
+    const seconds = frame.length / this.rate
+    const loud = level > Math.max(SPEECH_FLOOR, this.noise * SPEECH_OVER_NOISE)
+    if (!this.active) {
+      this.lead = [...this.lead, frame].slice(-LEAD_FRAMES)
+      if (loud) this.rising += seconds
+      else {
+        this.rising = 0
+        this.noise = this.noise * 0.95 + level * 0.05
+      }
+      if (this.rising < START_SECONDS) return undefined
+      this.active = true
+      this.voiced = this.rising
+      this.chunks = this.lead
+      this.length = this.chunks.reduce((total, chunk) => total + chunk.length, 0) / this.rate
+      this.silent = 0
+      return undefined
+    }
+    this.chunks.push(frame)
+    this.length += seconds
+    this.silent = loud ? 0 : this.silent + seconds
+    if (loud) this.voiced += seconds
+    if (this.silent < END_SECONDS && this.length < MAX_SECONDS) return undefined
+    const spoken = this.voiced
+    const chunks = this.chunks
+    this.reset()
+    if (spoken < MIN_SPEECH_SECONDS) return undefined
+    const samples = new Float32Array(chunks.reduce((total, chunk) => total + chunk.length, 0))
+    let offset = 0
+    for (const chunk of chunks) { samples.set(chunk, offset); offset += chunk.length }
+    return samples
+  }
+}
+
+/** The microphone held open: each utterance is delivered as it ends. */
+export class VoiceListener {
+  private stream: MediaStream | undefined
+  private audio: AudioContext | undefined
+
+  /**
+   * Ask for the microphone and listen until stopped.
+   * @param onUtterance - receives each utterance as base64 WAV.
+   * @param muted - true while input must be ignored, as when the computer itself is speaking.
+   * @throws DOMException when the user or the browser refuses the microphone.
+   */
+  async start(onUtterance: (audioBase64: string) => void, muted: () => boolean): Promise<void> {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false })
+    this.audio = new AudioContext()
+    const rate = this.audio.sampleRate
+    const segmenter = new Segmenter(rate)
+    const source = this.audio.createMediaStreamSource(this.stream)
+    const tap = this.audio.createScriptProcessor(2048, 1, 1)
+    tap.onaudioprocess = (event) => {
+      if (muted()) { segmenter.reset(); return }
+      const utterance = segmenter.feed(new Float32Array(event.inputBuffer.getChannelData(0)))
+      if (utterance !== undefined) onUtterance(toBase64(encodeWave(utterance, rate)))
+    }
+    source.connect(tap)
+    tap.connect(this.audio.destination)
+  }
+
+  /** Stop listening and release the microphone. */
+  async stop(): Promise<void> {
+    for (const track of this.stream?.getTracks() ?? []) track.stop()
+    await this.audio?.close()
+    this.stream = undefined
+    this.audio = undefined
+  }
+}
